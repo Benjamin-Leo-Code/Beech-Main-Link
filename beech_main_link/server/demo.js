@@ -148,25 +148,6 @@ export const demo = {
         'sensor.hallway_motion_battery': c('Hallway motion', 'Hall'), 'binary_sensor.smoke_alarm_battery': c('Smoke alarm', 'Kitchen'),
       };
     },
-    async callService(domain, service, data = {}) {
-      await wait(250);
-      const ids = [].concat(data.entity_id || []);
-      for (const id of ids) {
-        const e = entities.find((x) => x.id === id);
-        if (!e) continue;
-        if (service === 'toggle') e.state = e.state === 'on' ? 'off' : 'on';
-        else if (service === 'turn_on') e.state = 'on';
-        else if (service === 'turn_off') e.state = 'off';
-        else if (service === 'lock') e.state = 'locked';
-        else if (service === 'unlock') e.state = 'unlocked';
-        else if (service === 'open_cover') e.state = 'open';
-        else if (service === 'close_cover') e.state = 'closed';
-        else if (service === 'install') { e.state = 'off'; e.attrs.installed_version = e.attrs.latest_version; }
-        e.changed = new Date().toISOString();
-      }
-      return { ok: true };
-    },
-    async checkConfig() { await wait(1500); return { result: 'valid', errors: null }; },
   },
   unifi: {
     async summary() { return { version: '9.5.21', devices: structuredClone(uDevices), clients: structuredClone(uClients) }; },

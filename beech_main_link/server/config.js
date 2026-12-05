@@ -77,13 +77,11 @@ export function loadConfig() {
 
   return {
     addon: ADDON,
-    title: pick(o.title, y.title) || 'BeechHut',
     // The one private folder for the sites' data (README, "The data folder"). In demo mode, a
     // folder of its own beside the add-on, started afresh.
     dataDir: process.env.LINK_DEMO === '1' ? path.resolve('demo-data')
       : process.env.LINK_DATA_FOLDER ? path.resolve(process.env.LINK_DATA_FOLDER)
         : haFolder(pick(o.data_folder, y.data_folder) || '/config/beech-main-link'),
-    subtitle: pick(o.subtitle, y.subtitle) || '',
     port: Number(process.env.PORT || (ADDON ? 8099 : 8484)),
     demo: process.env.LINK_DEMO === '1',
     unraid: unraidUrl ? {

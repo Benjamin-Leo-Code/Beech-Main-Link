@@ -1,5 +1,5 @@
 name: Beech Main Link
-version: "1.0.0"
+version: "1.0.1"
 slug: beech_main_link
 description: The work behind Beech Cottage's BeechHut pages, and the private data folder for Beech Cottage and Worksite
 url: https://github.com/Benjamin-Leo-Code/Beech-Main-Link
@@ -26,7 +26,6 @@ map:
     read_only: false
 options:
   data_folder: /config/beech-main-link
-  title: Beech
   unraid_url: ""
   unraid_api_key: ""
   favourite_containers: []
@@ -40,8 +39,6 @@ options:
   links: []
 schema:
   data_folder: str
-  title: str
-  subtitle: str?
   unraid_url: str
   unraid_api_key: password
   unraid_web_url: str?

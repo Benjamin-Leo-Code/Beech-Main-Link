@@ -6,8 +6,6 @@ const KEEP_ATTRS = [
   'media_title', 'source', 'volume_level', 'battery_level',
 ];
 
-const SAFE = /^[a-z0-9_]+$/;
-
 export function createHomeAssistant(cfg) {
   const api = (path, opts = {}) =>
     request(`${cfg.url}/api${path}`, { headers: { authorization: `Bearer ${cfg.token}` }, insecure: cfg.insecure, ...opts });
@@ -39,11 +37,6 @@ export function createHomeAssistant(cfg) {
           };
         });
     },
-    async callService(domain, service, data = {}) {
-      if (!SAFE.test(domain) || !SAFE.test(service)) throw Object.assign(new Error('Invalid service'), { statusCode: 400 });
-      await api(`/services/${domain}/${service}`, { method: 'POST', body: data, timeout: 30000 });
-      return { ok: true };
-    },
     /**
      * Device and room (area) for every unavailable entity and every battery sensor, via HA's template API:
      * { entity_id: { device, area, deviceArea } }. area is the entity's room (or its device's, if the
@@ -66,9 +59,6 @@ export function createHomeAssistant(cfg) {
         if (id) map[id] = { device: device || null, area: area || null, deviceArea: deviceArea || null };
       }
       return map;
-    },
-    async checkConfig() {
-      return api('/config/core/check_config', { method: 'POST', timeout: 60000 });
     },
   };
 }

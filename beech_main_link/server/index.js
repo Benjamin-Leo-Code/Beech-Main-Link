@@ -92,10 +92,6 @@ app.setErrorHandler((err, _req, reply) => {
 
 // ── API ─────────────────────────────────────────────────────────────────────
 app.get('/api/meta', async () => ({
-  title: config.title,
-  subtitle: config.subtitle,
-  demo: config.demo,
-  addon: config.addon,
   integrations: { unraid: Boolean(i.unraid), homeassistant: Boolean(i.homeassistant), unifi: Boolean(i.unifi) },
   webUrls: {
     unraid: config.unraid?.webUrl || (config.demo ? 'http://192.168.1.10' : null),
@@ -105,7 +101,6 @@ app.get('/api/meta', async () => ({
   // (the dashboard's Home page reads Home Assistant itself, leaving these out)
   hiddenEntities: config.homeassistant?.hide || [],
   photoFrame: { aspect: config.photoFrame.aspect },
-  dataFolder: config.demo ? null : `/config/${config.dataDir.slice(HA_CONFIG_DIR.length + 1)}`,
 }));
 
 app.get('/api/overview', async () => buildOverview({ c, config }));
@@ -157,8 +152,7 @@ app.get('/api/list/*', async (req) => store.list(req.params['*']));
 app.put('/api/files/*', { bodyLimit: MAX }, async (req) => store.write(req.params['*'], bodyOf(req.body)));
 app.post('/api/files/*', { bodyLimit: MAX }, async (req) => store.append(req.params['*'], bodyOf(req.body).toString('utf8')));
 app.delete('/api/files/*', async (req) => store.remove(req.params['*']));
-// The old data copied in again (only what's missing), and what happened last time.
-app.get('/api/import', async () => lastImport(config.dataDir));
+// The old data copied in again (only what's missing; the add-on's own page's Copy again).
 app.post('/api/import', async () => (imported = await importOld(HA_CONFIG_DIR, config.dataDir)));
 
 // Photo frame. Photos arrive already cropped (by Beech Cottage's Photos page), as JPEG bodies.
