@@ -1,0 +1,68 @@
+name: Beech Main Link
+version: "1.0.0"
+slug: beech_main_link
+description: The work behind Beech Cottage's BeechHut pages, and the private data folder for Beech Cottage and Worksite
+url: https://github.com/Benjamin-Leo-Code/Beech-Main-Link
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: true
+# Reached only through Home Assistant (ingress), by Beech Cottage's and Worksite's pages; HA
+# handles sign-in, administrators only. Its own page shows the data folder and what was copied in.
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:link-variant
+panel_title: Beech Main Link
+panel_admin: true
+homeassistant_api: true
+map:
+  - type: addon_config
+    read_only: false
+  # The data folder (and the old places its data is copied in from) are in Home Assistant's
+  # config folder.
+  - type: homeassistant_config
+    read_only: false
+options:
+  data_folder: /config/beech-main-link
+  title: Beech
+  unraid_url: ""
+  unraid_api_key: ""
+  favourite_containers: []
+  hidden_containers: []
+  ha_vm_name: Home Assistant
+  unifi_url: ""
+  unifi_api_key: ""
+  unifi_site: default
+  low_battery: 20
+  hidden_entities: []
+  links: []
+schema:
+  data_folder: str
+  title: str
+  subtitle: str?
+  unraid_url: str
+  unraid_api_key: password
+  unraid_web_url: str?
+  unraid_host_address: str?
+  favourite_containers:
+    - str
+  hidden_containers:
+    - str
+  ha_vm_name: str
+  unifi_url: str
+  unifi_api_key: password
+  unifi_site: str
+  unifi_api_base: str?
+  low_battery: int(0,100)
+  hidden_entities:
+    - str
+  links:
+    - name: str
+      url: url
+      group: str?
+      icon: str?
+      pinned: bool?
+      check: bool?
+  photo_frame_shape: str?

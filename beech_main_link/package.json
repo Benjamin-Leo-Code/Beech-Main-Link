@@ -1,0 +1,22 @@
+{
+  "name": "beech-main-link",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Home Assistant add-on: the work behind Beech Cottage's BeechHut pages, and the private data folder for Beech Cottage and Worksite",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server/index.js",
+    "dev:demo": "LINK_DEMO=1 node --watch server/index.js",
+    "start": "node server/index.js",
+    "demo": "LINK_DEMO=1 node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "undici": "^8.12.4",
+    "yaml": "^2.9.1"
+  }
+}
