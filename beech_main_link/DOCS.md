@@ -2,7 +2,7 @@
 
 The add-on behind Beech Cottage's dashboard and Worksite. It does two jobs:
 
-- **The BeechHut pages' work.** BeechHut is the house's admin console, part of Beech Cottage's dashboard (tap the hut on the main screen's wall). The add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask (restart containers, reboot VMs, restart UniFi devices), keeps the house notes and the photo frame's photos.
+- **The BeechHut pages' work.** BeechHut is the house's admin console, part of Beech Cottage's dashboard (tap the hut on the main screen's wall). The add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask (restart containers, reboot VMs, restart UniFi devices), and keeps the photo frame's photos.
 - **The private data folder.** Beech Cottage's and Worksite's own records (settings, work clockings, Persona's location history, the photo frame's photos, the All Done picture) are kept in one folder that only Home Assistant administrators can reach, and the sites read and write them through this add-on.
 
 It has no pages for everyday use: its own page (the Info tab's **Open web UI**) just shows where the data folder is and what was copied into it. Leave **Show in sidebar** off.
@@ -20,11 +20,8 @@ Home Assistant itself works automatically: no token is needed. Unraid and UniFi 
 | `photos/` | The photo frame's photos | Beech Cottage (and the Photos page) |
 | `persona/location/visits.yaml`, `edits.yaml` | Persona's location history and its fixes | Beech Cottage |
 | `worksite/clockings.csv`, `worksite/settings.log` | The work clockings and Worksite's settings | Worksite |
-| `notes/notes.json` | The house notes | The BeechHut pages |
 
 **On its first start** the add-on copies the data in from where it used to be (`/config/www/beech-cottage-data/`, `/config/www/worksite-data/` and `/config/beech-cottage-private/`), leaving the originals where they are. Its own page lists what it copied, what was already there and what it didn't find. Once you've checked the sites, **delete the old copies**, especially the ones in `www`: they can be read by anyone who can reach Home Assistant. **Copy again** on that page copies anything still missing (for example a file you've only just put back), never replacing what's there.
-
-The BeechHut pages bring the notes over from the BeechHut add-on themselves, once, the first time they open with both add-ons installed. After that BeechHut can be uninstalled.
 
 ### How the sites reach it
 

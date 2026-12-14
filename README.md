@@ -2,7 +2,7 @@
 
 The Home Assistant add-on behind [Beech Cottage's dashboard](https://github.com/Benjamin-Leo-Code/Beech-Cottage-Home-Assistant-Frontend) and [Worksite](https://github.com/Benjamin-Leo-Code/Worksite). It has two jobs:
 
-- **The BeechHut pages' work.** BeechHut, the house's admin console, is part of the dashboard (`hut.html`, opened from the hut on the main screen's wall). This add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask, and keeps the house notes and the photo frame's photos.
+- **The BeechHut pages' work.** BeechHut, the house's admin console, is part of the dashboard (`hut.html`, opened from the hut on the main screen's wall). This add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask, and keeps the photo frame's photos.
 - **The private data folder.** Both sites keep their records (settings, work clockings, Persona's location history, photos, the All Done picture) in one folder in Home Assistant's config folder, `/config/beech-main-link/`, outside `www`, and read and write them through this add-on, so only a signed-in Home Assistant administrator can reach them.
 
 It took over from the BeechHut add-on, whose name was too easily confused with the BeechHut pages.
@@ -13,7 +13,7 @@ It took over from the BeechHut add-on, whose name was too easily confused with t
 2. Install **Beech Main Link** (the first build takes a few minutes).
 3. **Configuration tab:** the data folder (leave it as `/config/beech-main-link`), and your Unraid and UniFi addresses and API keys (copy them from BeechHut's Configuration tab), links and the rest, as BeechHut had them.
 4. **Info tab:** start it, and leave **Show in sidebar** off. **Open web UI** shows what it copied into the data folder on its first start.
-5. Update Beech Cottage's dashboard and Worksite (each one's **Update**), and open the BeechHut pages once, so they bring the notes over from BeechHut.
+5. Update Beech Cottage's dashboard and Worksite (each one's **Update**).
 6. Check the sites, then delete the old copies the add-on's page lists (the ones in `www` can be read without signing in), uninstall the BeechHut add-on, and remove the `allowlist_external_dirs` entries and File notify entities the sites used to write with (each site's README says which).
 
 The add-on's **Documentation** tab has the details: the data folder, what's in it, and the requests the sites make.
@@ -43,7 +43,7 @@ beech_main_link/           the add-on
     store.js               the general file store (the data folder)
     import.js              the first start's copy from the old places
     overview.js            builds the "Needs attention" list
-    integrations/          unraid (GraphQL, incl. containers) · homeassistant · unifi · links · notes · photos
+    integrations/          unraid (GraphQL, incl. containers) · homeassistant · unifi · links · photos
 ```
 
 ### How it fits into Home Assistant

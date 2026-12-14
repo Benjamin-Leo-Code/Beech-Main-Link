@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+- **The notes are gone**: the BeechHut pages no longer have a Notes page, so the add-on no longer keeps (or backs up) house notes. A `notes` folder left in the data folder from before isn't used; it can be deleted.
+- The overview only works out what needs attention now (the BeechHut overview no longer shows the Unraid, containers, Home Assistant and network summaries), and points it at the new **Unraid** page (containers and the server together).
+
 ## 1.0.1
 - Removed what nothing uses any more: the **Title** and **Subtitle** settings (anything saved in them is ignored), and code left over from before Beech Cottage's Home page used its own connection to Home Assistant. Nothing changes for the sites.
 

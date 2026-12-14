@@ -6,7 +6,6 @@ import { createUnraid } from './integrations/unraid.js';
 import { createHomeAssistant } from './integrations/homeassistant.js';
 import { createUnifi } from './integrations/unifi.js';
 import { createLinks } from './integrations/links.js';
-import { createNotes } from './integrations/notes.js';
 import { createPhotos, createDemoPhotos } from './integrations/photos.js';
 import { demo, demoLinks } from './demo.js';
 import { buildOverview } from './overview.js';
@@ -27,7 +26,7 @@ const i = config.demo
     };
 // ── The data folder ─────────────────────────────────────────────────────────
 // One private folder for the sites' data (README, "The data folder"): their files, the photo
-// frame's photos (photos/) and the notes (notes/). On the first start, the data copied in from
+// frame's photos (photos/). On the first start, the data copied in from
 // where it used to be.
 if (!config.dataDir) throw new Error('The data folder must be inside Home Assistant’s config folder, and not in www: check the Data folder setting');
 const store = createStore(config.dataDir);
@@ -37,7 +36,6 @@ let imported = await lastImport(config.dataDir);
 if (!imported && !config.demo) {
   try { imported = await importOld(HA_CONFIG_DIR, config.dataDir); console.log(`Copied ${imported.copied.length} file(s) into ${config.dataDir}`); } catch (e) { console.log(`Couldn’t copy the old data in: ${e.message}`); }
 }
-const notes = createNotes(config.dataDir);
 const photos = config.demo ? createDemoPhotos(config.photoFrame.aspect) : createPhotos(`${config.dataDir}/photos`);
 function demoLinkStore() {
   const store = createLinks(demoLinks.map((g) => ({ ...g, items: g.items.map((l) => ({ ...l, check: false })) })));
@@ -129,12 +127,8 @@ app.post('/api/unraid/vms/:id/:action', async (req) => {
 app.get('/api/unifi', async () => need(c.unifi, 'UniFi')());
 app.post('/api/unifi/devices/:id/restart', async (req) => need(i.unifi, 'UniFi').restartDevice(req.params.id));
 
-// Links & notes
+// Links
 app.get('/api/links', async () => c.links());
-app.get('/api/notes', async () => notes.list());
-app.post('/api/notes', async (req) => notes.save(req.body || {}));
-app.delete('/api/notes/:id', async (req) => notes.remove(req.params.id));
-app.post('/api/notes/bring-in', async (req) => notes.bringIn(req.body));
 
 // ── Files: the general file store ───────────────────────────────────────────
 // GET /api/files/<path> its contents · GET /api/list/<folder> (or /api/list) what's in it ·
