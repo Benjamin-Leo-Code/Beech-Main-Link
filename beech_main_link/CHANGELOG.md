@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+- **BeechHut's Inbox**: documents from a Gmail label (read over IMAP with an app password) and a folder of scans, made into PDFs with Gotenberg where they aren't already, and uploaded to Paperless-ngx through its API. After an upload the email goes to Gmail's Bin (the scan's deleted); Dismiss does the same without uploading. New options: Gmail address, app password and label, scans folder, Gotenberg address, Paperless address and API token (all off until filled in). See **Inbox** in the documentation.
+- The add-on can now see Home Assistant's `/share` folder (for the scans share).
+- The overview's Needs attention says how many documents are waiting in the Inbox.
+
 ## 1.0.2
 - **The notes are gone**: the BeechHut pages no longer have a Notes page, so the add-on no longer keeps (or backs up) house notes. A `notes` folder left in the data folder from before isn't used; it can be deleted.
 - The overview only works out what needs attention now (the BeechHut overview no longer shows the Unraid, containers, Home Assistant and network summaries), and points it at the new **Unraid** page (containers and the server together).

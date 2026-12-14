@@ -2,7 +2,7 @@
 
 The add-on behind Beech Cottage's dashboard and Worksite. It does two jobs:
 
-- **The BeechHut pages' work.** BeechHut is the house's admin console, part of Beech Cottage's dashboard (tap the hut on the main screen's wall). The add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask (restart containers, reboot VMs, restart UniFi devices), and keeps the photo frame's photos.
+- **The BeechHut pages' work.** BeechHut is the house's admin console, part of Beech Cottage's dashboard (tap the hut on the main screen's wall). The add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask (restart containers, reboot VMs, restart UniFi devices), keeps the photo frame's photos, and fills BeechHut's **Inbox** (documents on their way to Paperless-ngx, below).
 - **The private data folder.** Beech Cottage's and Worksite's own records (settings, work clockings, Persona's location history, the photo frame's photos, the All Done picture) are kept in one folder that only Home Assistant administrators can reach, and the sites read and write them through this add-on.
 
 It has no pages for everyday use: its own page (the Info tab's **Open web UI**) just shows where the data folder is and what was copied into it. Leave **Show in sidebar** off.
@@ -95,6 +95,29 @@ Beech Cottage's **Photos** page (tap the photo frame on the main screen's wall) 
 | Photo frame shape | The frame's width:height, e.g. `16:9` or `4:3`. Leave blank for `238:162` |
 
 Each photo is saved as `YYYY-MM-DD-HHMMSS-<random>.jpg`, so the names sort newest first. To have them in Home Assistant's media browser too, point a `media_dirs` entry at the folder (e.g. `beech_photos: /config/beech-main-link/photos`).
+
+### Inbox (documents to Paperless-ngx)
+
+BeechHut's **Inbox** tab shows documents waiting to go to Paperless-ngx, from two places: the emails with a **Gmail label** (`Paperless`), and **scans** saved to a folder. An email shows as Gmail would show it; a PDF attachment or scan can be uploaded as it is, and an email itself (or a picture) is first made into a PDF with **Make PDF**, shown, and then uploaded. Only PDFs ever reach Paperless.
+
+After an upload the email goes to **Gmail's Bin** (Gmail deletes it for good after 30 days) and a scan is **deleted**, except that an email with two or more attachments stays until they've all been uploaded. **Dismiss** bins it (or deletes the scan) without uploading anything. Each part is off until it's filled in:
+
+| Option | What it does |
+| --- | --- |
+| Gmail address, Gmail app password | The Gmail account, and an **app password** for it (Google Account → Security → 2-Step Verification → App passwords; it needs 2-Step Verification on). Not your normal password. It opens the whole mailbox, and like every option it's in Home Assistant's backups |
+| Gmail label | The label whose emails turn up in the Inbox (`Paperless`) |
+| Scans folder | Where scans are saved, as this add-on sees it, e.g. `/share/scans` |
+| Gotenberg address | Makes emails and pictures into PDFs, with a real Chrome, so they look as they do in Gmail, e.g. `http://192.168.1.10:3000` |
+| Paperless address, Paperless API token | Where to upload, e.g. `http://192.168.1.10:8000`, and a token made in Paperless (your profile → API Auth Token) |
+
+**Setting it up**
+
+1. **Gotenberg**: on Unraid, add a container from the image `gotenberg/gotenberg:8`, with its port `3000` mapped; put its address in **Gotenberg address**.
+2. **Paperless**: make an API token and put it, with Paperless's address, in the options.
+3. **Gmail**: make the `Paperless` label, turn on 2-Step Verification, make an app password, and put the address and app password in the options. Give an email the label and it turns up in the Inbox.
+4. **Scans**: make a share on Unraid (say `scans`) and have the Mac's scanning app (or the scanner) save to it. In Home Assistant, **Settings → System → Storage → Add network storage**, with **Usage: Share** and the name `scans`: it then appears to this add-on as `/share/scans`.
+
+Pictures an email loads from the internet are left out of its preview (so senders' tracking can't tell it was opened) and loaded only when the PDF's made. The PDFs made wait in the data folder's `inbox/made/` until their document's gone; `inbox/state.json` remembers what's been uploaded.
 
 ### Advanced
 

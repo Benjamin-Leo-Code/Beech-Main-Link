@@ -7,6 +7,7 @@ import { createHomeAssistant } from './integrations/homeassistant.js';
 import { createUnifi } from './integrations/unifi.js';
 import { createLinks } from './integrations/links.js';
 import { createPhotos, createDemoPhotos } from './integrations/photos.js';
+import { createInbox } from './integrations/inbox.js';
 import { demo, demoLinks } from './demo.js';
 import { buildOverview } from './overview.js';
 import { createStore } from './store.js';
@@ -37,6 +38,8 @@ if (!imported && !config.demo) {
   try { imported = await importOld(HA_CONFIG_DIR, config.dataDir); console.log(`Copied ${imported.copied.length} file(s) into ${config.dataDir}`); } catch (e) { console.log(`Couldn’t copy the old data in: ${e.message}`); }
 }
 const photos = config.demo ? createDemoPhotos(config.photoFrame.aspect) : createPhotos(`${config.dataDir}/photos`);
+// The BeechHut Inbox (off in demo mode: the dashboard's own demo has one)
+const inbox = config.demo ? null : createInbox({ ...config.inbox, dataDir: config.dataDir });
 function demoLinkStore() {
   const store = createLinks(demoLinks.map((g) => ({ ...g, items: g.items.map((l) => ({ ...l, check: false })) })));
   return {
@@ -62,6 +65,8 @@ const c = {
   haContext: i.homeassistant && cached(60000, () => i.homeassistant.entityContext()),
   unifi: i.unifi && cached(10000, () => i.unifi.summary()),
   links: cached(30000, () => i.links.list()),
+  // (the Inbox keeps its own list for 20 seconds)
+  inbox: inbox && (inbox.setup.gmail || inbox.setup.scans) ? () => inbox.count() : null,
 };
 
 const need = (fn, name) => {
@@ -91,6 +96,7 @@ app.setErrorHandler((err, _req, reply) => {
 // ── API ─────────────────────────────────────────────────────────────────────
 app.get('/api/meta', async () => ({
   integrations: { unraid: Boolean(i.unraid), homeassistant: Boolean(i.homeassistant), unifi: Boolean(i.unifi) },
+  inbox: inbox ? inbox.setup : null,
   webUrls: {
     unraid: config.unraid?.webUrl || (config.demo ? 'http://192.168.1.10' : null),
     unifi: config.unifi?.webUrl || (config.demo ? 'https://192.168.1.1' : null),
@@ -129,6 +135,21 @@ app.post('/api/unifi/devices/:id/restart', async (req) => need(i.unifi, 'UniFi')
 
 // Links
 app.get('/api/links', async () => c.links());
+
+// The Inbox: documents from the Gmail label and the scans folder, to Paperless (PDFs only)
+const inboxOn = () => need(inbox, 'The Inbox');
+app.get('/api/inbox', async () => ({ setup: inboxOn().setup, ...(await inbox.list()) }));
+app.post('/api/inbox/refresh', async () => { inboxOn().refresh(); return { ok: true }; });
+app.get('/api/inbox/task/:task', async (req) => inboxOn().task(req.params.task));
+app.get('/api/inbox/:id/preview', async (req) => inboxOn().preview(req.params.id));
+app.get('/api/inbox/:id/original/:part', async (req, reply) => {
+  const f = await inboxOn().original(req.params.id, req.params.part);
+  return reply.header('cache-control', 'no-store').type(f.type).send(f.body);
+});
+app.get('/api/inbox/:id/pdf/:part', async (req, reply) => reply.header('cache-control', 'no-store').type('application/pdf').send(await inboxOn().pdf(req.params.id, req.params.part)));
+app.post('/api/inbox/:id/make-pdf', async (req) => inboxOn().makePdf(req.params.id, req.body?.part, { fit: Boolean(req.body?.fit) }));
+app.post('/api/inbox/:id/upload', async (req) => inboxOn().upload(req.params.id, req.body?.part));
+app.post('/api/inbox/:id/dismiss', async (req) => inboxOn().dismiss(req.params.id));
 
 // ── Files: the general file store ───────────────────────────────────────────
 // GET /api/files/<path> its contents · GET /api/list/<folder> (or /api/list) what's in it ·

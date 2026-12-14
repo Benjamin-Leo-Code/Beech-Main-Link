@@ -111,6 +111,22 @@ export function loadConfig() {
       apiBase: trimSlash(pick(o.unifi_api_base, y.unifi?.apiBase) || '/proxy/network/integration/v1'),
       insecure: y.unifi?.insecure !== false,
     } : null,
+    // The BeechHut Inbox (integrations/inbox.js): a Gmail label read over IMAP with an app password,
+    // a folder of scans, Gotenberg for making PDFs, and Paperless-ngx to upload them to. Each part
+    // is off until it's filled in.
+    inbox: {
+      gmail: pick(o.gmail_address, y.inbox?.gmail?.address) && pick(o.gmail_app_password, y.inbox?.gmail?.appPassword) ? {
+        user: String(pick(o.gmail_address, y.inbox?.gmail?.address)).trim(),
+        password: String(pick(o.gmail_app_password, y.inbox?.gmail?.appPassword)).replace(/\s+/g, ''),
+        label: pick(o.gmail_label, y.inbox?.gmail?.label) || 'Paperless',
+      } : null,
+      scans: pick(o.scans_folder, y.inbox?.scansFolder) ? { folder: path.resolve(String(pick(o.scans_folder, y.inbox?.scansFolder))) } : null,
+      gotenberg: pick(o.gotenberg_url, y.inbox?.gotenbergUrl) ? { url: trimSlash(pick(o.gotenberg_url, y.inbox?.gotenbergUrl)) } : null,
+      paperless: pick(o.paperless_url, y.inbox?.paperless?.url) && pick(o.paperless_token, y.inbox?.paperless?.token) ? {
+        url: trimSlash(pick(o.paperless_url, y.inbox?.paperless?.url)),
+        token: String(pick(o.paperless_token, y.inbox?.paperless?.token)).trim(),
+      } : null,
+    },
     // The photo frame's shape (its photos are in the data folder's photos/).
     photoFrame: { aspect: aspectOf(pick(o.photo_frame_shape, y.photo_frame?.shape)) },
     links: !blank(o.links) ? groupLinks(o.links) : Array.isArray(y.links) ? (y.links.some((l) => l?.url) ? groupLinks(y.links) : y.links) : [],

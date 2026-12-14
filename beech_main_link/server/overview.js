@@ -9,9 +9,9 @@ const settle = async (fn) => {
 };
 
 export async function buildOverview({ c, config }) {
-  const [containers, system, array, vms, unraidNotes, haStates, unifi, links, haContext] = await Promise.all([
+  const [containers, system, array, vms, unraidNotes, haStates, unifi, links, haContext, inbox] = await Promise.all([
     settle(c.containers), settle(c.system), settle(c.array), settle(c.vms), settle(c.unraidNotifications),
-    settle(c.haStates), settle(c.unifi), settle(c.links), settle(c.haContext),
+    settle(c.haStates), settle(c.unifi), settle(c.links), settle(c.haContext), settle(c.inbox),
   ]);
 
   const attention = [];
@@ -94,6 +94,9 @@ export async function buildOverview({ c, config }) {
   if (links.status === 'ok') {
     for (const l of links.value.flatMap((g) => g.items)) if (l.health && !l.health.up) add('warning', 'Links', `${l.name} isn't responding`, l.health.error || `HTTP ${l.health.status}`, null);
   }
+
+  // The Inbox
+  if (inbox.status === 'ok' && inbox.value > 0) add('info', 'Inbox', `${inbox.value} document${inbox.value === 1 ? '' : 's'} waiting in the Inbox`, null, 'inbox');
 
   const order = { alert: 0, warning: 1, info: 2 };
   attention.sort((a, b) => order[a.level] - order[b.level]);

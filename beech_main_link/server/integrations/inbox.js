@@ -1,0 +1,350 @@
+/**
+ * The BeechHut Inbox: documents waiting to go to Paperless-ngx, from two places.
+ *  - Gmail: the emails with one label (`Paperless`), read over IMAP with an app password.
+ *  - Scans: PDFs and pictures in a folder (a share on Unraid, added to Home Assistant's storage).
+ *
+ * Only PDFs are ever uploaded. A PDF attachment or scan goes as it is; an email itself, or a
+ * picture, is made into a PDF first (Gotenberg's Chrome printer), shown, and then uploaded. After
+ * an upload an email goes to Gmail's Bin and a scan is deleted, except that an email with two or
+ * more attachments stays until every attachment's been uploaded (or it's dismissed). Dismiss bins
+ * it without uploading anything.
+ *
+ * Kept in the data folder's inbox/: state.json (what's been uploaded, and the PDFs made) and
+ * made/ (those PDFs, until their item's gone).
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { ImapFlow } from 'imapflow';
+import { simpleParser } from 'mailparser';
+
+const IMAGE = /^image\/(jpeg|png|gif|webp)$/i;
+const SCAN_TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
+const LIST_KEEP_MS = 20000;
+const MAX_EMAILS = 200;
+const err = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const b64url = (s) => Buffer.from(s).toString('base64url');
+const unb64url = (s) => Buffer.from(s, 'base64url').toString();
+const when = (d) => {
+  const t = d ? new Date(d) : null;
+  if (!t || Number.isNaN(+t)) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}`;
+};
+const who = (a) => (a?.value || a || []).map?.((x) => (x.name ? `${x.name} <${x.address}>` : x.address)).filter(Boolean).join(', ') || '';
+const fileSafe = (s) => String(s || 'Document').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Document';
+
+/** The email laid out for showing (`preview`: online pictures blocked) or printing to PDF. */
+export function emailPage(mail, { preview = false } = {}) {
+  // pictures inside the email (cid:) put in as data
+  let html = mail.html || '';
+  for (const a of mail.attachments || []) {
+    if (!a.cid || !a.content) continue;
+    const data = `data:${a.contentType};base64,${a.content.toString('base64')}`;
+    html = html.split(`cid:${a.cid}`).join(data);
+  }
+  // (nothing runs: no scripts, in the preview or the PDF)
+  html = html.replace(/<script\b[^]*?<\/script\s*>/gi, '').replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+  const body = html || `<pre style="white-space:pre-wrap;font:inherit;margin:0">${esc(mail.text || '')}</pre>`;
+  const head = `<table class="bh-head" style="width:100%;border-collapse:collapse;margin:0 0 14px;font:13px/1.4 Arial,Helvetica,sans-serif;color:#222;border-bottom:1px solid #bbb">
+    ${[['From', who(mail.from)], ['To', who(mail.to)], ['Date', when(mail.date)], ['Subject', mail.subject || '']].filter(([, v]) => v).map(([k, v]) => `<tr><td style="padding:2px 10px 2px 0;color:#666;white-space:nowrap;vertical-align:top">${k}</td><td style="padding:2px 0;${k === 'Subject' ? 'font-weight:bold' : ''}">${esc(v)}</td></tr>`).join('')}
+  </table>`;
+  const csp = preview ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:">` : '';
+  const base = '<meta charset="utf-8"><base target="_blank"><style>html{background:#fff}body{margin:0;padding:16px;color:#222;font:14px/1.45 Arial,Helvetica,sans-serif}img{max-width:100%;height:auto}</style>';
+  // (an email that's a whole page keeps its own head; ours goes in first)
+  if (/<html[\s>]/i.test(body)) {
+    let page = body;
+    page = /<head[\s>]/i.test(page) ? page.replace(/<head([^>]*)>/i, `<head$1>${csp}${base}`) : page.replace(/<html([^>]*)>/i, `<html$1><head>${csp}${base}</head>`);
+    page = /<body[\s>]/i.test(page) ? page.replace(/<body([^>]*)>/i, `<body$1>${head}`) : page.replace(/<\/head>/i, `</head><body>${head}`);
+    return `<!doctype html>${page.replace(/^\s*<!doctype[^>]*>/i, '')}`;
+  }
+  return `<!doctype html><html><head>${csp}${base}</head><body>${head}${body}</body></html>`;
+}
+
+/** A picture on an A4 page. */
+const picturePage = (type, bytes) => `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%}body{display:flex;align-items:center;justify-content:center}img{max-width:100%;max-height:100%}</style></head><body><img src="data:${type};base64,${bytes.toString('base64')}"></body></html>`;
+
+// The attachments worth uploading in an IMAP body structure: PDFs and pictures that are
+// attachments (not pictures inside the email).
+function attachmentsOf(node, out = []) {
+  if (!node) return out;
+  if (node.childNodes?.length) { for (const n of node.childNodes) attachmentsOf(n, out); return out; }
+  const type = (node.type || '').toLowerCase();
+  const name = node.dispositionParameters?.filename || node.parameters?.name || '';
+  const attached = node.disposition === 'attachment' || (name && node.disposition !== 'inline');
+  if (type === 'application/pdf' || (type === 'application/octet-stream' && /\.pdf$/i.test(name))) out.push({ part: node.part || '1', name: name || 'attachment.pdf', type: 'application/pdf', size: node.size || 0 });
+  else if (IMAGE.test(type) && attached) out.push({ part: node.part || '1', name: name || `picture.${type.split('/')[1]}`, type, size: node.size || 0 });
+  return out;
+}
+
+export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
+  const dir = path.join(dataDir, 'inbox');
+  const madeDir = path.join(dir, 'made');
+  const stateFile = path.join(dir, 'state.json');
+  let state = null;
+  const load = async () => {
+    if (state) return state;
+    try { state = JSON.parse(await fs.readFile(stateFile, 'utf8')); } catch { state = {}; }
+    return state;
+  };
+  const save = async () => {
+    await fs.mkdir(dir, { recursive: true });
+    const tmp = `${stateFile}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(state, null, 2));
+    await fs.rename(tmp, stateFile);
+  };
+  const entry = (id) => (state[id] ||= { uploaded: [], made: {}, tasks: {} });
+
+  /* ---------- Gmail ---------- */
+
+  async function imap(fn) {
+    const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: gmail.user, pass: gmail.password }, logger: false, socketTimeout: 30000 });
+    client.on('error', () => {}); // (a dropped connection is reported by the call that needed it)
+    try {
+      await client.connect();
+    } catch (e) {
+      throw err(/auth|credentials|login/i.test(`${e.responseText || ''} ${e.message}`) ? 'Gmail turned down the sign-in: check the address and app password' : `Couldn’t reach Gmail (${e.message})`, 502);
+    }
+    try { return await fn(client); } finally { await client.logout().catch(() => {}); }
+  }
+  const openLabel = async (client) => {
+    try { return await client.mailboxOpen(gmail.label); } catch { throw err(`There's no Gmail label called “${gmail.label}”`, 404); }
+  };
+  async function gmailList() {
+    return imap(async (client) => {
+      const box = await openLabel(client);
+      if (!box.exists) return [];
+      const from = Math.max(1, box.exists - MAX_EMAILS + 1);
+      const items = [];
+      for await (const m of client.fetch(`${from}:*`, { uid: true, envelope: true, bodyStructure: true, internalDate: true })) {
+        const e = m.envelope || {};
+        const sender = e.from?.[0];
+        items.push({
+          id: `g${box.uidValidity}-${m.uid}`, source: 'gmail', uid: m.uid,
+          title: e.subject || '(no subject)', from: sender ? sender.name || sender.address : '', date: (e.date || m.internalDate)?.toISOString?.() || null,
+          parts: [{ id: 'email', kind: 'email', name: e.subject || 'Email' }, ...attachmentsOf(m.bodyStructure).map((a) => ({ id: `p${a.part.replace(/\./g, '_')}`, kind: a.type === 'application/pdf' ? 'pdf' : 'image', name: a.name, type: a.type, size: a.size, imapPart: a.part }))],
+        });
+      }
+      return items;
+    });
+  }
+  const mails = new Map(); // id → parsed email (a few, for previews and PDFs)
+  async function gmailMessage(item) {
+    if (mails.has(item.id)) return mails.get(item.id);
+    const mail = await imap(async (client) => {
+      await openLabel(client);
+      const m = await client.fetchOne(String(item.uid), { source: true }, { uid: true });
+      if (!m?.source) throw err('That email isn’t in the label any more', 404);
+      return simpleParser(m.source);
+    });
+    mails.set(item.id, mail);
+    if (mails.size > 8) mails.delete(mails.keys().next().value);
+    return mail;
+  }
+  async function gmailAttachment(item, part) {
+    return imap(async (client) => {
+      await openLabel(client);
+      const { content } = await client.download(String(item.uid), part.imapPart, { uid: true });
+      const chunks = [];
+      for await (const c of content) chunks.push(c);
+      return Buffer.concat(chunks);
+    });
+  }
+  // To Gmail's Bin (whatever it's called in this account's language: its special-use \Trash).
+  async function gmailBin(item) {
+    await imap(async (client) => {
+      const bin = (await client.list()).find((b) => b.specialUse === '\\Trash');
+      if (!bin) throw err('Couldn’t find Gmail’s Bin', 502);
+      await openLabel(client);
+      await client.messageMove(String(item.uid), bin.path, { uid: true });
+    });
+    mails.delete(item.id);
+  }
+
+  /* ---------- Scans ---------- */
+
+  async function scanList() {
+    let names;
+    try { names = await fs.readdir(scans.folder, { withFileTypes: true }); } catch (e) { throw err(`Can’t read the scans folder ${scans.folder} (${e.code || e.message})`, 502); }
+    const items = [];
+    for (const d of names) {
+      const ext = path.extname(d.name).toLowerCase();
+      if (!d.isFile() || !SCAN_TYPES[ext] || d.name.startsWith('.')) continue;
+      const st = await fs.stat(path.join(scans.folder, d.name)).catch(() => null);
+      if (!st) continue;
+      const type = SCAN_TYPES[ext];
+      items.push({ id: `s-${b64url(d.name)}`, source: 'scan', file: d.name, title: d.name, from: 'Scans', date: st.mtime.toISOString(),
+        parts: [{ id: 'file', kind: type === 'application/pdf' ? 'pdf' : 'image', name: d.name, type, size: st.size }] });
+    }
+    return items;
+  }
+  const scanPath = (item) => {
+    const p = path.join(scans.folder, path.basename(item.file));
+    if (path.dirname(p) !== path.resolve(scans.folder)) throw err('Not in the scans folder', 400);
+    return p;
+  };
+
+  /* ---------- The list ---------- */
+
+  let listed = null; // { at, items, errors }
+  async function list({ fresh = false } = {}) {
+    if (!fresh && listed && Date.now() - listed.at < LIST_KEEP_MS) return listed;
+    await load();
+    const errors = {};
+    const got = await Promise.all([
+      gmail ? gmailList().catch((e) => { errors.gmail = e.message; return []; }) : [],
+      scans ? scanList().catch((e) => { errors.scans = e.message; return []; }) : [],
+    ]);
+    const items = got.flat().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    // (what's been made and uploaded, from the state; and the state of items gone since forgotten)
+    const ids = new Set(items.map((x) => x.id));
+    for (const id of Object.keys(state)) if (!ids.has(id) && !errors.gmail && !errors.scans) await forget(id);
+    for (const it of items) {
+      const e = state[it.id];
+      for (const p of it.parts) {
+        p.made = Boolean(e?.made?.[p.id]);
+        p.uploaded = Boolean(e?.uploaded?.includes(p.id));
+        if (e?.tasks?.[p.id]) p.task = e.tasks[p.id];
+      }
+    }
+    listed = { at: Date.now(), items, errors };
+    return listed;
+  }
+  async function itemOf(id) {
+    let it = (await list()).items.find((x) => x.id === id);
+    if (!it) it = (await list({ fresh: true })).items.find((x) => x.id === id);
+    if (!it) throw err('That document isn’t in the Inbox any more', 404);
+    return it;
+  }
+  const partOf = (it, partId) => {
+    const p = it.parts.find((x) => x.id === partId);
+    if (!p) throw err('No such part of that document', 404);
+    return p;
+  };
+  async function forget(id) {
+    const e = state[id];
+    if (e) for (const f of Object.values(e.made || {})) await fs.rm(path.join(madeDir, path.basename(f)), { force: true });
+    delete state[id];
+    mails.delete(id);
+    await save();
+  }
+
+  /** The part as it is (a PDF, or a picture). */
+  async function original(it, p) {
+    if (it.source === 'scan') return { type: p.type, body: await fs.readFile(scanPath(it)) };
+    if (p.kind === 'email') throw err('The email itself isn’t a file: make it into a PDF', 400);
+    return { type: p.type, body: await gmailAttachment(it, p) };
+  }
+  /** The part's PDF: itself if it's one, else the one made. */
+  async function pdfOf(it, p) {
+    if (p.kind === 'pdf') return (await original(it, p)).body;
+    const f = state[it.id]?.made?.[p.id];
+    if (!f) throw err('Make the PDF first', 409);
+    return fs.readFile(path.join(madeDir, path.basename(f)));
+  }
+
+  /* ---------- Making PDFs (Gotenberg) ---------- */
+
+  async function print(html, { fit = false } = {}) {
+    if (!gotenberg) throw err('Gotenberg isn’t set up: add its address on the add-on’s Configuration tab', 503);
+    const form = new FormData();
+    form.append('files', new Blob([html], { type: 'text/html' }), 'index.html');
+    // A4, 1 cm margins, backgrounds printed; "shrink to fit" for wide emails
+    for (const [k, v] of Object.entries({ paperWidth: '8.27', paperHeight: '11.69', marginTop: '0.4', marginBottom: '0.4', marginLeft: '0.4', marginRight: '0.4', printBackground: 'true', ...(fit ? { scale: '0.7' } : {}) })) form.append(k, v);
+    let res;
+    try {
+      res = await fetch(`${gotenberg.url}/forms/chromium/convert/html`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+    } catch (e) { throw err(`Couldn’t reach Gotenberg (${e.cause?.code || e.message})`, 502); }
+    if (!res.ok) throw err(`Gotenberg couldn’t make the PDF (HTTP ${res.status}: ${(await res.text()).slice(0, 200)})`, 502);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  async function makePdf(id, partId, { fit = false } = {}) {
+    const it = await itemOf(id);
+    const p = partOf(it, partId);
+    if (p.kind === 'pdf') throw err('That’s a PDF already', 400);
+    const html = p.kind === 'email' ? emailPage(await gmailMessage(it)) : picturePage(p.type, (await original(it, p)).body);
+    const pdf = await print(html, { fit });
+    await fs.mkdir(madeDir, { recursive: true });
+    const file = `${crypto.createHash('sha1').update(`${id}/${partId}`).digest('hex')}.pdf`;
+    await fs.writeFile(path.join(madeDir, file), pdf);
+    entry(id).made[partId] = file;
+    await save();
+    p.made = true;
+    return { ok: true, size: pdf.length };
+  }
+
+  /* ---------- Paperless ---------- */
+
+  async function paperlessCall(pathname, init = {}) {
+    if (!paperless) throw err('Paperless isn’t set up: add its address and token on the add-on’s Configuration tab', 503);
+    let res;
+    try {
+      res = await fetch(`${paperless.url}${pathname}`, { ...init, headers: { authorization: `Token ${paperless.token}`, accept: 'application/json', ...(init.headers || {}) }, signal: AbortSignal.timeout(60000) });
+    } catch (e) { throw err(`Couldn’t reach Paperless (${e.cause?.code || e.message})`, 502); }
+    const text = await res.text();
+    if (!res.ok) throw err(`Paperless said no (HTTP ${res.status}${res.status === 401 || res.status === 403 ? ': check the token' : `: ${text.slice(0, 200)}`})`, 502);
+    try { return JSON.parse(text); } catch { return text; }
+  }
+  // After an upload: an email goes to the Bin unless it has two or more attachments and some
+  // aren't uploaded yet; a scan's deleted.
+  const finished = (it) => {
+    if (it.source !== 'gmail') return true;
+    const atts = it.parts.filter((x) => x.kind !== 'email');
+    return atts.length < 2 || atts.every((x) => x.uploaded);
+  };
+  async function bin(it) {
+    if (it.source === 'gmail') await gmailBin(it);
+    else await fs.rm(scanPath(it), { force: true });
+    await forget(it.id);
+    listed = null;
+  }
+  async function upload(id, partId) {
+    const it = await itemOf(id);
+    const p = partOf(it, partId);
+    if (p.uploaded) throw err('That’s been uploaded already', 409);
+    const pdf = await pdfOf(it, p);
+    const name = `${fileSafe(p.kind === 'email' ? it.title : p.name.replace(/\.[a-z0-9]+$/i, ''))}.pdf`;
+    const form = new FormData();
+    form.append('document', new Blob([pdf], { type: 'application/pdf' }), name);
+    const task = await paperlessCall('/api/documents/post_document/', { method: 'POST', body: form });
+    const e = entry(id);
+    e.uploaded.push(partId);
+    if (typeof task === 'string') e.tasks[partId] = task;
+    await save();
+    p.uploaded = true;
+    const done = finished(it);
+    if (done) await bin(it);
+    return { ok: true, task: typeof task === 'string' ? task : null, gone: done };
+  }
+  async function dismiss(id) {
+    await bin(await itemOf(id));
+    return { ok: true };
+  }
+  async function task(taskId) {
+    const r = await paperlessCall(`/api/tasks/?task_id=${encodeURIComponent(taskId)}`);
+    const t = Array.isArray(r) ? r[0] : r?.results?.[0];
+    if (!t) return { status: 'PENDING' };
+    return { status: t.status, result: t.result || '', document: t.related_document || null };
+  }
+
+  return {
+    setup: { gmail: Boolean(gmail), scans: Boolean(scans), gotenberg: Boolean(gotenberg), paperless: Boolean(paperless), label: gmail?.label || null },
+    async list() {
+      const l = await list();
+      return { items: l.items.map(({ uid, file, ...x }) => ({ ...x, parts: x.parts.map(({ imapPart, ...p }) => p) })), errors: l.errors };
+    },
+    async count() { return (await list()).items.length; },
+    async preview(id) {
+      const it = await itemOf(id);
+      if (it.source !== 'gmail') throw err('Only an email has a preview', 400);
+      return { html: emailPage(await gmailMessage(it), { preview: true }) };
+    },
+    async original(id, partId) { const it = await itemOf(id); return original(it, partOf(it, partId)); },
+    async pdf(id, partId) { const it = await itemOf(id); return pdfOf(it, partOf(it, partId)); },
+    makePdf, upload, dismiss, task,
+    refresh: () => { listed = null; },
+  };
+}
+
+export const forTesting = { attachmentsOf, emailPage, unb64url };

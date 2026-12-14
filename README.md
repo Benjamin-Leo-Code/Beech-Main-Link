@@ -2,7 +2,7 @@
 
 The Home Assistant add-on behind [Beech Cottage's dashboard](https://github.com/Benjamin-Leo-Code/Beech-Cottage-Home-Assistant-Frontend) and [Worksite](https://github.com/Benjamin-Leo-Code/Worksite). It has two jobs:
 
-- **The BeechHut pages' work.** BeechHut, the house's admin console, is part of the dashboard (`hut.html`, opened from the hut on the main screen's wall). This add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask, and keeps the photo frame's photos.
+- **The BeechHut pages' work.** BeechHut, the house's admin console, is part of the dashboard (`hut.html`, opened from the hut on the main screen's wall). This add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask, keeps the photo frame's photos, and fills BeechHut's Inbox (Gmail and scans to Paperless-ngx).
 - **The private data folder.** Both sites keep their records (settings, work clockings, Persona's location history, photos, the All Done picture) in one folder in Home Assistant's config folder, `/config/beech-main-link/`, outside `www`, and read and write them through this add-on, so only a signed-in Home Assistant administrator can reach them.
 
 It took over from the BeechHut add-on, whose name was too easily confused with the BeechHut pages.
@@ -43,7 +43,7 @@ beech_main_link/           the add-on
     store.js               the general file store (the data folder)
     import.js              the first start's copy from the old places
     overview.js            builds the "Needs attention" list
-    integrations/          unraid (GraphQL, incl. containers) · homeassistant · unifi · links · photos
+    integrations/          unraid (GraphQL, incl. containers) · homeassistant · unifi · links · photos · inbox (Gmail, scans, Gotenberg, Paperless)
 ```
 
 ### How it fits into Home Assistant

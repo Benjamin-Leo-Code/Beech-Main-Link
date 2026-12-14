@@ -1,5 +1,5 @@
 name: Beech Main Link
-version: "1.0.2"
+version: "1.1.0"
 slug: beech_main_link
 description: The work behind Beech Cottage's BeechHut pages, and the private data folder for Beech Cottage and Worksite
 url: https://github.com/Benjamin-Leo-Code/Beech-Main-Link
@@ -24,6 +24,10 @@ map:
   # config folder.
   - type: homeassistant_config
     read_only: false
+  # The Inbox's scans folder: a network share added to Home Assistant's storage (Settings → System
+  # → Storage), which Home Assistant puts in /share.
+  - type: share
+    read_only: false
 options:
   data_folder: /config/beech-main-link
   unraid_url: ""
@@ -37,6 +41,13 @@ options:
   low_battery: 20
   hidden_entities: []
   links: []
+  gmail_address: ""
+  gmail_app_password: ""
+  gmail_label: Paperless
+  scans_folder: ""
+  gotenberg_url: ""
+  paperless_url: ""
+  paperless_token: ""
 schema:
   data_folder: str
   unraid_url: str
@@ -63,3 +74,10 @@ schema:
       pinned: bool?
       check: bool?
   photo_frame_shape: str?
+  gmail_address: str?
+  gmail_app_password: password?
+  gmail_label: str?
+  scans_folder: str?
+  gotenberg_url: str?
+  paperless_url: str?
+  paperless_token: password?

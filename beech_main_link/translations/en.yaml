@@ -45,3 +45,24 @@ configuration:
   links:
     name: Links
     description: Your own links, shown in the apps bar on the overview. Icon is a name from dashboardicons.com (e.g. plex) or an image URL. Pinned links go at the front.
+  gmail_address:
+    name: Gmail address (Inbox)
+    description: For BeechHut's Inbox. The Gmail account whose label holds the emails for Paperless. Leave empty to leave Gmail out.
+  gmail_app_password:
+    name: Gmail app password (Inbox)
+    description: An app password for that account (Google Account → Security → 2-Step Verification → App passwords). Not your normal password.
+  gmail_label:
+    name: Gmail label (Inbox)
+    description: The label whose emails turn up in the Inbox. Paperless unless you've called it something else.
+  scans_folder:
+    name: Scans folder (Inbox)
+    description: Where scans are saved, as this add-on sees it, e.g. /share/scans (a network share added in Settings → System → Storage). Leave empty to leave scans out.
+  gotenberg_url:
+    name: Gotenberg address (Inbox)
+    description: Makes emails and pictures into PDFs, e.g. http://192.168.1.10:3000.
+  paperless_url:
+    name: Paperless address (Inbox)
+    description: Paperless-ngx, e.g. http://192.168.1.10:8000.
+  paperless_token:
+    name: Paperless API token (Inbox)
+    description: Made in Paperless (your profile → API Auth Token).
