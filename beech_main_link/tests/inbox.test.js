@@ -115,7 +115,30 @@ test('nothing set up: making and uploading say what is missing', async () => {
     const inbox = createInbox({ scans: { folder: root }, dataDir: path.join(root, 'data') });
     const { items } = await inbox.list();
     await assert.rejects(inbox.makePdf(items[0].id, 'file'), /Gotenberg isn’t set up/);
-    assert.deepEqual(inbox.setup, { gmail: false, scans: true, gotenberg: false, paperless: false, label: null });
+    assert.deepEqual(inbox.setup, { gmail: false, scans: true, gotenberg: false, paperless: false, label: null, lockedLabel: null });
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a password-protected PDF is unlocked with the password, so it goes on without one', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  try { execFileSync('qpdf', ['--version']); } catch { t.skip('qpdf isn’t installed here'); return; }
+  const { unlockPdf } = await import('../server/integrations/inbox.js');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inbox-'));
+  try {
+    execFileSync('qpdf', ['--empty', path.join(root, 'plain.pdf')]);
+    execFileSync('qpdf', ['--encrypt', 'Payslip-2026', 'owner-pw', '256', '--', path.join(root, 'plain.pdf'), path.join(root, 'locked.pdf')]);
+    const locked = await fs.readFile(path.join(root, 'locked.pdf'));
+    assert.match(locked.toString('latin1'), /\/Encrypt/);
+    const open = await unlockPdf(locked, 'Payslip-2026', path.join(root, 'tmp'));
+    assert.doesNotMatch(open.toString('latin1'), /\/Encrypt/);
+    assert.match(open.toString('latin1'), /^%PDF-/);
+    await assert.rejects(unlockPdf(locked, 'wrong', path.join(root, 'tmp')), /didn’t open with the password/);
+    // one that isn't locked comes through as it is
+    assert.match((await unlockPdf(await fs.readFile(path.join(root, 'plain.pdf')), 'Payslip-2026', path.join(root, 'tmp'))).toString('latin1'), /^%PDF-/);
+    // (nothing left behind: no copies, no password file)
+    assert.deepEqual(await fs.readdir(path.join(root, 'tmp')), []);
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }

@@ -1,6 +1,9 @@
 /**
  * The BeechHut Inbox: documents waiting to go to Paperless-ngx, from two places.
- *  - Gmail: the emails with one label (`Paperless`), read over IMAP with an app password.
+ *  - Gmail: the emails with one label (`Paperless`), read over IMAP with an app password; and,
+ *    if it's set up, a second label for password-protected PDFs (`Payslips`, say), whose PDF
+ *    attachments are unlocked with the password in the settings (qpdf), so they're shown and
+ *    uploaded without it.
  *  - Scans: PDFs and pictures in a folder (a share on Unraid, added to Home Assistant's storage).
  *
  * Only PDFs are ever uploaded. A PDF attachment or scan goes as it is; an email itself, or a
@@ -15,6 +18,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 
@@ -78,6 +82,33 @@ function attachmentsOf(node, out = []) {
   return out;
 }
 
+// A password-protected PDF unlocked with qpdf (the password in a file only it can read, not on
+// its command line), so it's shown and uploaded without the password. One that isn't locked
+// comes through as it is.
+export async function unlockPdf(bytes, password, tmpRoot) {
+  await fs.mkdir(tmpRoot, { recursive: true });
+  const tmp = await fs.mkdtemp(path.join(tmpRoot, 'unlock-'));
+  try {
+    await fs.writeFile(path.join(tmp, 'in.pdf'), bytes);
+    await fs.writeFile(path.join(tmp, 'password'), password, { mode: 0o600 });
+    const code = await new Promise((ok) => {
+      execFile('qpdf', [`--password-file=${path.join(tmp, 'password')}`, '--decrypt', path.join(tmp, 'in.pdf'), path.join(tmp, 'out.pdf')], { timeout: 60000 }, (e, _out, stderr) => {
+        if (e?.code === 'ENOENT') return ok({ missing: true });
+        ok({ status: e ? e.code : 0, stderr: String(stderr || '') });
+      });
+    });
+    if (code.missing) throw err('qpdf isn’t installed, so the PDF can’t be unlocked', 500);
+    // (qpdf: 0 fine, 3 fine with warnings)
+    if (code.status !== 0 && code.status !== 3) {
+      throw err(/password/i.test(code.stderr) ? 'The PDF didn’t open with the password in the add-on’s settings' : `Couldn’t unlock the PDF (${code.stderr.trim().split('\n')[0] || `qpdf ${code.status}`})`, 422);
+    }
+    return await fs.readFile(path.join(tmp, 'out.pdf'));
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+}
+
+
 export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
   const dir = path.join(dataDir, 'inbox');
   const madeDir = path.join(dir, 'made');
@@ -108,12 +139,15 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     }
     try { return await fn(client); } finally { await client.logout().catch(() => {}); }
   }
-  const openLabel = async (client) => {
-    try { return await client.mailboxOpen(gmail.label); } catch { throw err(`There's no Gmail label called “${gmail.label}”`, 404); }
+  const openLabel = async (client, label) => {
+    try { return await client.mailboxOpen(label); } catch { throw err(`There's no Gmail label called “${label}”`, 404); }
   };
-  async function gmailList() {
+  // The labels read: the Inbox's own, and the one for password-protected PDFs (if it's set up).
+  const labels = gmail ? [{ key: 'g', label: gmail.label, pdfPassword: null }, ...(gmail.locked ? [{ key: 'p', label: gmail.locked.label, pdfPassword: gmail.locked.password }] : [])] : [];
+  const labelOf = (it) => labels.find((l) => l.label === it.mailbox) || labels[0];
+  async function gmailList({ key, label, pdfPassword }) {
     return imap(async (client) => {
-      const box = await openLabel(client);
+      const box = await openLabel(client, label);
       if (!box.exists) return [];
       const from = Math.max(1, box.exists - MAX_EMAILS + 1);
       const items = [];
@@ -121,7 +155,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
         const e = m.envelope || {};
         const sender = e.from?.[0];
         items.push({
-          id: `g${box.uidValidity}-${m.uid}`, source: 'gmail', uid: m.uid,
+          id: `${key}${box.uidValidity}-${m.uid}`, source: 'gmail', uid: m.uid, mailbox: label, label, locked: Boolean(pdfPassword),
           title: e.subject || '(no subject)', from: sender ? sender.name || sender.address : '', date: (e.date || m.internalDate)?.toISOString?.() || null,
           parts: [{ id: 'email', kind: 'email', name: e.subject || 'Email' }, ...attachmentsOf(m.bodyStructure).map((a) => ({ id: `p${a.part.replace(/\./g, '_')}`, kind: a.type === 'application/pdf' ? 'pdf' : 'image', name: a.name, type: a.type, size: a.size, imapPart: a.part }))],
         });
@@ -133,7 +167,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
   async function gmailMessage(item) {
     if (mails.has(item.id)) return mails.get(item.id);
     const mail = await imap(async (client) => {
-      await openLabel(client);
+      await openLabel(client, item.mailbox);
       const m = await client.fetchOne(String(item.uid), { source: true }, { uid: true });
       if (!m?.source) throw err('That email isn’t in the label any more', 404);
       return simpleParser(m.source);
@@ -144,7 +178,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
   }
   async function gmailAttachment(item, part) {
     return imap(async (client) => {
-      await openLabel(client);
+      await openLabel(client, item.mailbox);
       const { content } = await client.download(String(item.uid), part.imapPart, { uid: true });
       const chunks = [];
       for await (const c of content) chunks.push(c);
@@ -156,11 +190,13 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     await imap(async (client) => {
       const bin = (await client.list()).find((b) => b.specialUse === '\\Trash');
       if (!bin) throw err('Couldn’t find Gmail’s Bin', 502);
-      await openLabel(client);
+      await openLabel(client, item.mailbox);
       await client.messageMove(String(item.uid), bin.path, { uid: true });
     });
     mails.delete(item.id);
   }
+
+  const unlock = (bytes, password) => unlockPdf(bytes, password, dir);
 
   /* ---------- Scans ---------- */
 
@@ -193,13 +229,13 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     await load();
     const errors = {};
     const got = await Promise.all([
-      gmail ? gmailList().catch((e) => { errors.gmail = e.message; return []; }) : [],
+      ...labels.map((l) => gmailList(l).catch((e) => { errors[l.key === 'g' ? 'gmail' : 'locked'] = e.message; return []; })),
       scans ? scanList().catch((e) => { errors.scans = e.message; return []; }) : [],
     ]);
     const items = got.flat().sort((a, b) => String(b.date).localeCompare(String(a.date)));
     // (what's been made and uploaded, from the state; and the state of items gone since forgotten)
     const ids = new Set(items.map((x) => x.id));
-    for (const id of Object.keys(state)) if (!ids.has(id) && !errors.gmail && !errors.scans) await forget(id);
+    for (const id of Object.keys(state)) if (!ids.has(id) && !Object.keys(errors).length) await forget(id);
     for (const it of items) {
       const e = state[it.id];
       for (const p of it.parts) {
@@ -234,7 +270,9 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
   async function original(it, p) {
     if (it.source === 'scan') return { type: p.type, body: await fs.readFile(scanPath(it)) };
     if (p.kind === 'email') throw err('The email itself isn’t a file: make it into a PDF', 400);
-    return { type: p.type, body: await gmailAttachment(it, p) };
+    const body = await gmailAttachment(it, p);
+    const pw = labelOf(it).pdfPassword;
+    return { type: p.type, body: pw && p.kind === 'pdf' ? await unlock(body, pw) : body };
   }
   /** The part's PDF: itself if it's one, else the one made. */
   async function pdfOf(it, p) {
@@ -329,10 +367,10 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
   }
 
   return {
-    setup: { gmail: Boolean(gmail), scans: Boolean(scans), gotenberg: Boolean(gotenberg), paperless: Boolean(paperless), label: gmail?.label || null },
+    setup: { gmail: Boolean(gmail), scans: Boolean(scans), gotenberg: Boolean(gotenberg), paperless: Boolean(paperless), label: gmail?.label || null, lockedLabel: gmail?.locked?.label || null },
     async list() {
       const l = await list();
-      return { items: l.items.map(({ uid, file, ...x }) => ({ ...x, parts: x.parts.map(({ imapPart, ...p }) => p) })), errors: l.errors };
+      return { items: l.items.map(({ uid, file, mailbox, ...x }) => ({ ...x, parts: x.parts.map(({ imapPart, ...p }) => p) })), errors: l.errors };
     },
     async count() { return (await list()).items.length; },
     async preview(id) {
@@ -348,3 +386,4 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
 }
 
 export const forTesting = { attachmentsOf, emailPage, unb64url };
+

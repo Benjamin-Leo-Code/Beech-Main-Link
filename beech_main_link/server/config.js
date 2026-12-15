@@ -119,6 +119,12 @@ export function loadConfig() {
         user: String(pick(o.gmail_address, y.inbox?.gmail?.address)).trim(),
         password: String(pick(o.gmail_app_password, y.inbox?.gmail?.appPassword)).replace(/\s+/g, ''),
         label: pick(o.gmail_label, y.inbox?.gmail?.label) || 'Paperless',
+        // a second label, for emails with password-protected PDFs (payslips, say): its PDFs are
+        // unlocked with this password, and shown and uploaded without it
+        locked: pick(o.gmail_locked_label, y.inbox?.gmail?.lockedLabel) && pick(o.gmail_locked_password, y.inbox?.gmail?.lockedPassword) ? {
+          label: String(pick(o.gmail_locked_label, y.inbox?.gmail?.lockedLabel)).trim(),
+          password: String(pick(o.gmail_locked_password, y.inbox?.gmail?.lockedPassword)),
+        } : null,
       } : null,
       scans: pick(o.scans_folder, y.inbox?.scansFolder) ? { folder: path.resolve(String(pick(o.scans_folder, y.inbox?.scansFolder))) } : null,
       gotenberg: pick(o.gotenberg_url, y.inbox?.gotenbergUrl) ? { url: trimSlash(pick(o.gotenberg_url, y.inbox?.gotenbergUrl)) } : null,

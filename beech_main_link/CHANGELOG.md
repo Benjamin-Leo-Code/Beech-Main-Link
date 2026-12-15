@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0
+- The Inbox can read a **second Gmail label for password-protected PDFs** (payslips, say): its emails' PDFs are unlocked with the password set in the options, then shown and uploaded to Paperless without it. New options: **Gmail label for password-protected PDFs** and **Password for that label's PDFs** (both off until filled in). The add-on now includes qpdf to do the unlocking.
+
 ## 1.1.0
 - **BeechHut's Inbox**: documents from a Gmail label (read over IMAP with an app password) and a folder of scans, made into PDFs with Gotenberg where they aren't already, and uploaded to Paperless-ngx through its API. After an upload the email goes to Gmail's Bin (the scan's deleted); Dismiss does the same without uploading. New options: Gmail address, app password and label, scans folder, Gotenberg address, Paperless address and API token (all off until filled in). See **Inbox** in the documentation.
 - The add-on can now see Home Assistant's `/share` folder (for the scans share).

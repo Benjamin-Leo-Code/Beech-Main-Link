@@ -106,6 +106,7 @@ After an upload the email goes to **Gmail's Bin** (Gmail deletes it for good aft
 | --- | --- |
 | Gmail address, Gmail app password | The Gmail account, and an **app password** for it (Google Account → Security → 2-Step Verification → App passwords; it needs 2-Step Verification on). Not your normal password. It opens the whole mailbox, and like every option it's in Home Assistant's backups |
 | Gmail label | The label whose emails turn up in the Inbox (`Paperless`) |
+| Gmail label for password-protected PDFs, Password for that label's PDFs | A second label (say `Payslips`) for emails whose PDFs share a password: they're unlocked with it (by qpdf, in the add-on), then shown and uploaded to Paperless **without** the password. Leave empty if you don't need it |
 | Scans folder | Where scans are saved, as this add-on sees it, e.g. `/share/scans` |
 | Gotenberg address | Makes emails and pictures into PDFs, with a real Chrome, so they look as they do in Gmail, e.g. `http://192.168.1.10:3000` |
 | Paperless address, Paperless API token | Where to upload, e.g. `http://192.168.1.10:8000`, and a token made in Paperless (your profile → API Auth Token) |
@@ -114,7 +115,7 @@ After an upload the email goes to **Gmail's Bin** (Gmail deletes it for good aft
 
 1. **Gotenberg**: on Unraid, add a container from the image `gotenberg/gotenberg:8`, with its port `3000` mapped; put its address in **Gotenberg address**.
 2. **Paperless**: make an API token and put it, with Paperless's address, in the options.
-3. **Gmail**: make the `Paperless` label, turn on 2-Step Verification, make an app password, and put the address and app password in the options. Give an email the label and it turns up in the Inbox.
+3. **Gmail**: make the `Paperless` label, turn on 2-Step Verification, make an app password, and put the address and app password in the options. Give an email the label and it turns up in the Inbox. For payslips (or anything else with a shared PDF password), make a second label, say `Payslips`, and put it and the password in the options: its emails turn up in the Inbox too, marked with a padlock, and their PDFs open without asking.
 4. **Scans**: make a share on Unraid (say `scans`) and have the Mac's scanning app (or the scanner) save to it. In Home Assistant, **Settings → System → Storage → Add network storage**, with **Usage: Share** and the name `scans`: it then appears to this add-on as `/share/scans`.
 
 Pictures an email loads from the internet are left out of its preview (so senders' tracking can't tell it was opened) and loaded only when the PDF's made. The PDFs made wait in the data folder's `inbox/made/` until their document's gone; `inbox/state.json` remembers what's been uploaded.
