@@ -7,7 +7,8 @@
  *    A third label (`PaperlessPDF`) is for emails wanted only for their PDFs: like the
  *    password-protected label's, its emails offer only their PDF attachments, not the email itself
  *    (or their pictures), and go to the Bin once those are all dealt with.
- *  - Scans: PDFs and pictures in a folder (a share on Unraid, added to Home Assistant's storage).
+ *  - Scans: PDFs and pictures in a folder; and emails saved there as .eml files, which are
+ *    dealt with as the Paperless label's are (the file deleted, not binned, once they're done) (a share on Unraid, added to Home Assistant's storage).
  *
  * Only PDFs are ever uploaded. A PDF attachment or scan goes as it is; a picture is made into a
  * PDF first (Gotenberg's Chrome printer), shown, and then uploaded. An email isn't uploaded
@@ -31,6 +32,8 @@ import { simpleParser } from 'mailparser';
 import { inlineImages } from './inline-images.js';
 
 const IMAGE = /^image\/(jpeg|png|gif|webp)$/i;
+/** An email: from Gmail, or a .eml file in the scans folder. */
+export const isMail = (it) => it.source === 'gmail' || it.source === 'eml';
 const SCAN_TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
 const LIST_KEEP_MS = 20000;
 const MAX_EMAILS = 200;
@@ -50,7 +53,7 @@ const fileSafe = (s) => String(s || 'Document').replace(/[\\/:*?"<>|\u0000-\u001
 /** Done with: a scan once it's uploaded; an email once it's uploaded and each of its attachments
  * is uploaded or removed from the list (then it goes to Gmail's Bin). */
 export function finished(it) {
-  if (it.source !== 'gmail') return true;
+  if (!isMail(it)) return true;
   const email = it.parts.find((x) => x.kind === 'email');
   const atts = it.parts.filter((x) => x.kind !== 'email');
   if (!atts.every((x) => x.uploaded || x.skipped)) return false;
@@ -63,7 +66,7 @@ export function finished(it) {
  * removed), the email's PDF once made (till it's uploaded), and an email with no attachments
  * (till it's made into a PDF); a scan, one. */
 export function waiting(it) {
-  if (it.source !== 'gmail') return 1;
+  if (!isMail(it)) return 1;
   const email = it.parts.find((x) => x.kind === 'email');
   const atts = it.parts.filter((x) => x.kind !== 'email');
   const n = atts.filter((x) => !x.uploaded && !x.skipped).length;
@@ -252,6 +255,11 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     const items = [];
     for (const d of names) {
       const ext = path.extname(d.name).toLowerCase();
+      if (d.isFile() && ext === '.eml' && !d.name.startsWith('.')) {
+        const it = await emlItem(d.name).catch(() => null);
+        if (it) items.push(it);
+        continue;
+      }
       if (!d.isFile() || !SCAN_TYPES[ext] || d.name.startsWith('.')) continue;
       const st = await fs.stat(path.join(scans.folder, d.name)).catch(() => null);
       if (!st) continue;
@@ -261,6 +269,39 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     }
     return items;
   }
+  // An email saved as a .eml file: read with mailparser (kept, till the file changes), its parts
+  // as a Gmail email's: the email, then the PDFs and attached pictures (not pictures inside it).
+  const emls = new Map(); // file → { stamp, mail }
+  async function emlMessage(file) {
+    const full = path.join(scans.folder, path.basename(file));
+    const st = await fs.stat(full);
+    const stamp = `${st.size}/${+st.mtime}`;
+    const had = emls.get(file);
+    if (had?.stamp === stamp) return { mail: had.mail, st };
+    const mail = await simpleParser(await fs.readFile(full));
+    emls.set(file, { stamp, mail });
+    return { mail, st };
+  }
+  const emlAttachments = (mail) => (mail.attachments || []).map((a, i) => ({ a, i })).filter(({ a }) => {
+    const type = (a.contentType || '').toLowerCase();
+    if (type === 'application/pdf' || (type === 'application/octet-stream' && /\.pdf$/i.test(a.filename || ''))) return true;
+    return IMAGE.test(type) && !a.related && (a.contentDisposition === 'attachment' || Boolean(a.filename));
+  });
+  async function emlItem(file) {
+    const { mail, st } = await emlMessage(file);
+    const sender = mail.from?.value?.[0];
+    return {
+      id: `e-${b64url(file)}`, source: 'eml', file, title: mail.subject || file.replace(/\.eml$/i, ''),
+      from: sender ? sender.name || sender.address : '', date: (mail.date || st.mtime).toISOString(),
+      parts: [{ id: 'email', kind: 'email', name: mail.subject || 'Email' }, ...emlAttachments(mail).map(({ a, i }) => {
+        const pdf = /pdf/i.test(a.contentType || '') || /\.pdf$/i.test(a.filename || '');
+        return { id: `a${i}`, kind: pdf ? 'pdf' : 'image', name: a.filename || (pdf ? 'attachment.pdf' : 'picture'), type: pdf ? 'application/pdf' : a.contentType, size: a.size || a.content?.length || 0 };
+      })],
+    };
+  }
+  /** An email's parsed message: from Gmail, or its .eml file. */
+  const messageOf = async (it) => (it.source === 'eml' ? (await emlMessage(it.file)).mail : gmailMessage(it));
+
   const scanPath = (item) => {
     const p = path.join(scans.folder, path.basename(item.file));
     if (path.dirname(p) !== path.resolve(scans.folder)) throw err('Not in the scans folder', 400);
@@ -317,6 +358,11 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
   async function original(it, p) {
     if (it.source === 'scan') return { type: p.type, body: await fs.readFile(scanPath(it)) };
     if (p.kind === 'email') throw err('The email itself isn’t a file: make it into a PDF', 400);
+    if (it.source === 'eml') {
+      const a = (await emlMessage(it.file)).mail.attachments?.[Number(p.id.slice(1))];
+      if (!a) throw err('That attachment isn’t in the email any more', 404);
+      return { type: p.type, body: a.content };
+    }
     const body = await gmailAttachment(it, p);
     const pw = labelOf(it).pdfPassword;
     return { type: p.type, body: pw && p.kind === 'pdf' ? await unlock(body, pw) : body };
@@ -378,7 +424,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     let html;
     let found = null;
     if (p.kind === 'email') {
-      const r = await inlineImages(emailPage(await gmailMessage(it)), pictures);
+      const r = await inlineImages(emailPage(await messageOf(it)), pictures);
       html = r.html;
       found = { found: r.found, fetched: r.fetched, failed: r.failed };
       if (r.failed.length) console.log(`Make PDF (${it.title}): ${r.fetched} of ${r.found} pictures fetched; not: ${r.failed.map((f) => `${f.site} (${f.why})`).join(', ')}`);
@@ -407,7 +453,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
   }
   async function bin(it) {
     if (it.source === 'gmail') await gmailBin(it);
-    else await fs.rm(scanPath(it), { force: true });
+    else { await fs.rm(scanPath(it), { force: true }); emls.delete(it.file); }
     await forget(it.id);
     listed = null;
   }
@@ -436,7 +482,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
   // way the email goes to the Bin if that was the last thing it was waiting for.
   async function dismiss(id, partId = null) {
     const it = await itemOf(id);
-    if (it.source === 'gmail' && partId) {
+    if (isMail(it) && partId) {
       const p = partOf(it, partId);
       if (p.uploaded) throw err('That’s been uploaded already', 409);
       const e = entry(id);
@@ -474,8 +520,8 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     async count() { return (await list()).items.reduce((n, it) => n + waiting(it), 0); },
     async preview(id) {
       const it = await itemOf(id);
-      if (it.source !== 'gmail') throw err('Only an email has a preview', 400);
-      return { html: emailPage(await gmailMessage(it), { preview: true }) };
+      if (!isMail(it)) throw err('Only an email has a preview', 400);
+      return { html: emailPage(await messageOf(it), { preview: true }) };
     },
     async original(id, partId) { const it = await itemOf(id); return original(it, partOf(it, partId)); },
     async pdf(id, partId) { const it = await itemOf(id); return pdfOf(it, partOf(it, partId)); },

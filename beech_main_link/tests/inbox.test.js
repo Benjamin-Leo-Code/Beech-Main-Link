@@ -269,3 +269,42 @@ test('a PDFs-only email (PaperlessPDF, or the password-protected label): just it
   assert.equal(waiting(none), 1);
   assert.equal(finished(none), false);
 });
+
+test('a .eml file in the scans folder is an email: its PDF uploaded, then the file deleted', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inbox-'));
+  const scans = path.join(root, 'scans');
+  await fs.mkdir(scans);
+  const pdf = Buffer.from('%PDF-1.4 the invoice').toString('base64');
+  const gif = Buffer.from('GIF89a inline').toString('base64');
+  await fs.writeFile(path.join(scans, 'order.eml'), [
+    'From: Shop <shop@example.com>', 'To: me@example.com', 'Subject: Your order', 'Date: Tue, 15 Dec 2026 10:00:00 +0000',
+    'MIME-Version: 1.0', 'Content-Type: multipart/mixed; boundary="B1"', '',
+    '--B1', 'Content-Type: multipart/related; boundary="B2"', '',
+    '--B2', 'Content-Type: text/html; charset=utf-8', '', '<p>Thanks <img src="cid:logo1"></p>',
+    '--B2', 'Content-Type: image/gif', 'Content-ID: <logo1>', 'Content-Disposition: inline', 'Content-Transfer-Encoding: base64', '', gif,
+    '--B2--',
+    '--B1', 'Content-Type: application/pdf; name="invoice.pdf"', 'Content-Disposition: attachment; filename="invoice.pdf"', 'Content-Transfer-Encoding: base64', '', pdf,
+    '--B1--', '',
+  ].join('\r\n'));
+  const paperless = await fakeServer((req, res) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify('task-9')); });
+  try {
+    const inbox = createInbox({ scans: { folder: scans }, paperless: { url: paperless.url, token: 'T' }, dataDir: path.join(root, 'data') });
+    const { items } = await inbox.list();
+    assert.equal(items.length, 1);
+    const [it] = items;
+    assert.equal(it.source, 'eml');
+    assert.equal(it.title, 'Your order');
+    assert.equal(it.from, 'Shop');
+    // the email and its PDF; not the picture inside it
+    assert.deepEqual(it.parts.map((p) => [p.kind, p.name]), [['email', 'Your order'], ['pdf', 'invoice.pdf']]);
+    assert.match((await inbox.preview(it.id)).html, /Thanks <img src="data:image\/gif;base64,/);
+    assert.equal((await inbox.pdf(it.id, it.parts[1].id)).toString(), '%PDF-1.4 the invoice');
+    // its only attachment uploaded, the email never made into a PDF: the file goes
+    const r = await inbox.upload(it.id, it.parts[1].id);
+    assert.equal(r.gone, true);
+    await assert.rejects(fs.stat(path.join(scans, 'order.eml')));
+  } finally {
+    paperless.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

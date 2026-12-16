@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.0
+- **Emails saved as .eml files in the scans folder** are read as emails: shown as Gmail's are, their PDFs and pictures uploaded, and the email made into a PDF if wanted, the same rules as the Paperless label's. Once one's done (or deleted), its .eml file is deleted. BeechHut 2026.12.16.10 or later lists them under **Emails**.
+
 ## 1.5.0
 - **A Gmail label for PDFs only** (`PaperlessPDF`, new option **Gmail label for PDFs only**): its emails offer only their PDF attachments, not the email itself, and go to Gmail's Bin once those are all uploaded or removed. The **password-protected label's emails now work the same way.** An email on either with no PDF shows as itself, to be deleted. Make the label in Gmail first: until it exists the Inbox says it can't find it (or empty the option to turn it off). BeechHut 2026.12.16.8 or later lists these in a section of their own.
 
