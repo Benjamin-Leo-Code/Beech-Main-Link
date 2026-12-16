@@ -333,7 +333,9 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
       health = r.ok ? await r.json().catch(() => null) : null;
       if (!health?.status) return `Something answers at ${gotenberg.url}, but it isn’t Gotenberg: check the Gotenberg address on the Configuration tab (${code})`;
     } catch (e) {
-      return `Couldn’t reach Gotenberg at ${gotenberg.url} (${e.cause?.code || code}): check its container’s running and the address on the Configuration tab`;
+      const why = e.cause?.code || code;
+      if (/ECONNRESET|EPIPE|UND_ERR_SOCKET/.test(why)) return `Gotenberg at ${gotenberg.url} cut the connection off as soon as Home Assistant connected (${why}), even for its health check. If it opens in a browser, something between Home Assistant and that machine is resetting the connection (a firewall, or the router’s intrusion prevention): try curl -v ${gotenberg.url}/health from Home Assistant’s Terminal`;
+      return `Couldn’t reach Gotenberg at ${gotenberg.url} (${why}): check its container’s running and the address on the Configuration tab`;
     }
     if (health.status !== 'up') return `Gotenberg says its Chrome is down (${JSON.stringify(health.details?.chromium?.status || health.status)}): restart its container`;
     return `Gotenberg dropped the connection while making the PDF (${code}). It’s running now, so it probably restarted mid-job: its Chrome may be short of memory. Check its container’s log, give it more memory, then try again`;

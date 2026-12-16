@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.2
+- When Gotenberg cuts the connection off before it's even asked anything, Make PDF now says so, rather than suggesting the address is wrong.
+
 ## 1.3.1
 - **Make PDF copes better when Gotenberg drops the connection** (*ECONNRESET*): it tries once more, and if that fails too, asks Gotenberg's health check why and says what to do (wrong address, container down, Chrome down, or Gotenberg restarting mid-job, usually short of memory).
 
