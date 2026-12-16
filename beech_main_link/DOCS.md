@@ -118,7 +118,7 @@ An email and each of its attachments are separate rows in the list, each uploade
 3. **Gmail**: make the `Paperless` label, turn on 2-Step Verification, make an app password, and put the address and app password in the options. Give an email the label and it turns up in the Inbox. For payslips (or anything else with a shared PDF password), make a second label, say `Payslips`, and put it and the password in the options: its emails turn up in the Inbox too, marked with a padlock, and their PDFs open without asking.
 4. **Scans**: make a share on Unraid (say `scans`) and have the Mac's scanning app (or the scanner) save to it. In Home Assistant, **Settings → System → Storage → Add network storage**, with **Usage: Share** and the name `scans`: it then appears to this add-on as `/share/scans`.
 
-Pictures an email loads from the internet are left out of its preview (so senders' tracking can't tell it was opened) and loaded only when the PDF's made. The PDFs made wait in the data folder's `inbox/made/` until their document's gone; `inbox/state.json` remembers what's been uploaded.
+Pictures an email loads from the internet are left out of its preview (so senders' tracking can't tell it was opened). When the PDF's made, the add-on fetches them itself and puts them in, so Gotenberg doesn't need to reach the internet; it only fetches pictures on the internet, never addresses on your home network. The PDFs made wait in the data folder's `inbox/made/` until their document's gone; `inbox/state.json` remembers what's been uploaded.
 
 ### Advanced
 

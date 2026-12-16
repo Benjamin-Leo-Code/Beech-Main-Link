@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
+import { inlineImages } from './inline-images.js';
 
 const IMAGE = /^image\/(jpeg|png|gif|webp)$/i;
 const SCAN_TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
@@ -123,7 +124,7 @@ export async function unlockPdf(bytes, password, tmpRoot) {
 }
 
 
-export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
+export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictures = {} }) {
   const dir = path.join(dataDir, 'inbox');
   const madeDir = path.join(dir, 'made');
   const stateFile = path.join(dir, 'state.json');
@@ -344,7 +345,8 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     const it = await itemOf(id);
     const p = partOf(it, partId);
     if (p.kind === 'pdf') throw err('That’s a PDF already', 400);
-    const html = p.kind === 'email' ? emailPage(await gmailMessage(it)) : picturePage(p.type, (await original(it, p)).body);
+    // an email's online pictures are fetched here and put in, so the PDF has them
+    const html = p.kind === 'email' ? (await inlineImages(emailPage(await gmailMessage(it)), pictures)).html : picturePage(p.type, (await original(it, p)).body);
     const pdf = await print(html, { fit });
     await fs.mkdir(madeDir, { recursive: true });
     const file = `${crypto.createHash('sha1').update(`${id}/${partId}`).digest('hex')}.pdf`;

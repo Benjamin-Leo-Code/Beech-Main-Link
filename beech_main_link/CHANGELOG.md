@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.3
+- **An email's pictures now appear in its PDF.** The add-on fetches the pictures an email loads from the internet and puts them into the page before Gotenberg prints it, so they're there even if Gotenberg can't reach the internet itself, and lazy-loaded ones aren't skipped. Pictures at home-network addresses aren't fetched. A PDF already made without its pictures can be made again: **Back to the email**, then **Make PDF**.
+
 ## 1.3.2
 - When Gotenberg cuts the connection off before it's even asked anything, Make PDF now says so, rather than suggesting the address is wrong.
 

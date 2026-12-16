@@ -43,7 +43,7 @@ beech_main_link/           the add-on
     store.js               the general file store (the data folder)
     import.js              the first start's copy from the old places
     overview.js            builds the "Needs attention" list
-    integrations/          unraid (GraphQL, incl. containers) · homeassistant · unifi · links · photos · inbox (Gmail, scans, Gotenberg, Paperless)
+    integrations/          unraid (GraphQL, incl. containers) · homeassistant · unifi · links · photos · inbox (Gmail, scans, Gotenberg, Paperless) · inline-images (an email's pictures, for its PDF)
 ```
 
 ### How it fits into Home Assistant

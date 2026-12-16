@@ -188,3 +188,52 @@ test('Gotenberg dropping the connection: tried once more, then explained', async
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('online pictures are fetched and put in for the PDF; home-network ones are not', async () => {
+  const { inlineImages, isPrivate } = await import('../server/integrations/inline-images.js');
+  const PNG = Buffer.from('89504e470d0a1a0a0000', 'hex');
+  const pics = await fakeServer((req, res) => {
+    if (req.url.startsWith('/a.png')) { res.setHeader('content-type', 'image/png'); return res.end(PNG); }
+    if (req.url === '/sniff') { res.setHeader('content-type', 'application/octet-stream'); return res.end(Buffer.from('ffd8ffe000', 'hex')); }
+    if (req.url === '/page') { res.setHeader('content-type', 'text/html'); return res.end('<html></html>'); }
+    res.statusCode = 404; res.end();
+  });
+  try {
+    const html = `<img src="${pics.url}/a.png?x=1&amp;y=2" loading="lazy" srcset="${pics.url}/big.png 2x">`
+      + `<td background='${pics.url}/sniff'></td><div style="background:url(&quot;${pics.url}/a.png?x=1&amp;y=2&quot;)"></div>`
+      + `<img src="${pics.url}/missing.png"><img src="${pics.url}/page"><img src="data:image/gif;base64,R0lG">`;
+    const r = await inlineImages(html, { allowPrivate: true });
+    assert.equal(r.fetched, 2); // a.png (once, used twice) and the sniffed JPEG
+    assert.equal(r.failed, 2);
+    assert.doesNotMatch(r.html, /loading=|srcset=/);
+    assert.match(r.html, /<img src="data:image\/png;base64,/);
+    assert.match(r.html, /background='data:image\/jpeg;base64,/);
+    assert.match(r.html, /url\(&quot;data:image\/png;base64,[^&]+&quot;\)/);
+    assert.match(r.html, /missing\.png/); // left as it was
+    assert.equal(pics.seen.filter((x) => x.url.startsWith('/a.png')).length, 1);
+    assert.equal(pics.seen.find((x) => x.url.startsWith('/a.png')).url, '/a.png?x=1&y=2');
+
+    // without allowPrivate, a picture on the home network isn't fetched
+    const before = pics.seen.length;
+    const r2 = await inlineImages(`<img src="${pics.url}/a.png">`);
+    assert.equal(r2.fetched, 0);
+    assert.equal(pics.seen.length, before);
+    for (const ip of ['192.168.10.80', '10.0.0.1', '127.0.0.1', '172.20.1.1', '169.254.1.1', '::1', 'fd00::1', '::ffff:192.168.1.1']) assert.equal(isPrivate(ip), true, ip);
+    for (const ip of ['142.250.180.4', '172.32.0.1', '2a00:1450::1']) assert.equal(isPrivate(ip), false, ip);
+  } finally {
+    pics.close();
+  }
+});
+
+test('a picture that redirects is followed', async () => {
+  const { inlineImages } = await import('../server/integrations/inline-images.js');
+  const pics = await fakeServer((req, res) => {
+    if (req.url === '/r') { res.statusCode = 302; res.setHeader('location', '/p.gif'); return res.end(); }
+    res.setHeader('content-type', 'image/gif'); res.end('GIF89a');
+  });
+  try {
+    const r = await inlineImages(`<img src="${pics.url}/r">`, { allowPrivate: true });
+    assert.equal(r.fetched, 1);
+    assert.match(r.html, /data:image\/gif;base64,/);
+  } finally { pics.close(); }
+});
