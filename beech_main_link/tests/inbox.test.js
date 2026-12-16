@@ -116,7 +116,7 @@ test('nothing set up: making and uploading say what is missing', async () => {
     const inbox = createInbox({ scans: { folder: root }, dataDir: path.join(root, 'data') });
     const { items } = await inbox.list();
     await assert.rejects(inbox.makePdf(items[0].id, 'file'), /Gotenberg isn’t set up/);
-    assert.deepEqual(inbox.setup, { gmail: false, scans: true, gotenberg: false, paperless: false, label: null, lockedLabel: null });
+    assert.deepEqual(inbox.setup, { gmail: false, scans: true, gotenberg: false, paperless: false, label: null, pdfLabel: null, lockedLabel: null });
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
@@ -257,4 +257,15 @@ test('pictures written without quotes, or starting //, are found too', async () 
     assert.equal(r.fetched, 1);
     assert.match(r.html, /<img src="data:image\/gif;base64,[^"]+" width=10>/);
   } finally { pics.close(); }
+});
+
+test('a PDFs-only email (PaperlessPDF, or the password-protected label): just its PDFs, and it goes once they do', () => {
+  const pdfOnly = (a, b) => ({ source: 'gmail', pdfOnly: true, parts: [{ id: 'p2', kind: 'pdf', ...a }, { id: 'p3', kind: 'pdf', ...b }] });
+  assert.equal(waiting(pdfOnly({}, {})), 2);
+  assert.equal(finished(pdfOnly({ uploaded: true }, {})), false);
+  assert.equal(finished(pdfOnly({ uploaded: true }, { skipped: true })), true);
+  // one with no PDF: the email, waiting to be deleted (never gone by itself)
+  const none = { source: 'gmail', pdfOnly: true, noPdf: true, parts: [{ id: 'email', kind: 'email' }] };
+  assert.equal(waiting(none), 1);
+  assert.equal(finished(none), false);
 });

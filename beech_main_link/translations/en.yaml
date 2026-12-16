@@ -54,6 +54,9 @@ configuration:
   gmail_label:
     name: Gmail label (Inbox)
     description: The label whose emails turn up in the Inbox. Paperless unless you've called it something else.
+  gmail_pdf_label:
+    name: Gmail label for PDFs only (Inbox)
+    description: Emails with this label (PaperlessPDF) show only their PDF attachments in the Inbox, not the email itself; the email goes to the Bin once they're all uploaded. Leave empty if you don't need it.
   gmail_locked_label:
     name: Gmail label for password-protected PDFs (Inbox)
     description: A second label, e.g. Payslips. The PDFs attached to its emails are unlocked with the password below, then shown and uploaded to Paperless without it. Leave empty if you don't need it.

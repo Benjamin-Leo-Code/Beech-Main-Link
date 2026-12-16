@@ -119,6 +119,9 @@ export function loadConfig() {
         user: String(pick(o.gmail_address, y.inbox?.gmail?.address)).trim(),
         password: String(pick(o.gmail_app_password, y.inbox?.gmail?.appPassword)).replace(/\s+/g, ''),
         label: pick(o.gmail_label, y.inbox?.gmail?.label) || 'Paperless',
+        // a label whose emails are only for their PDF attachments (the email itself not offered);
+        // PaperlessPDF unless it's been changed (or emptied: off)
+        pdfLabel: String((o.gmail_pdf_label ?? y.inbox?.gmail?.pdfLabel ?? 'PaperlessPDF') || '').trim() || null,
         // a second label, for emails with password-protected PDFs (payslips, say): its PDFs are
         // unlocked with this password, and shown and uploaded without it
         locked: pick(o.gmail_locked_label, y.inbox?.gmail?.lockedLabel) && pick(o.gmail_locked_password, y.inbox?.gmail?.lockedPassword) ? {

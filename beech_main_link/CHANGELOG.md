@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0
+- **A Gmail label for PDFs only** (`PaperlessPDF`, new option **Gmail label for PDFs only**): its emails offer only their PDF attachments, not the email itself, and go to Gmail's Bin once those are all uploaded or removed. The **password-protected label's emails now work the same way.** An email on either with no PDF shows as itself, to be deleted. Make the label in Gmail first: until it exists the Inbox says it can't find it (or empty the option to turn it off). BeechHut 2026.12.16.8 or later lists these in a section of their own.
+
 ## 1.4.1
 - **More of an email's pictures are found for its PDF**: ones written without quotes, and ones whose address starts `//`.
 - **Make PDF says how the pictures went**: how many it found and put in, and for any it couldn't fetch, the site and why (HTTP 403, took too long, not a picture…). The same goes in the add-on's log. BeechHut 2026.12.16.7 or later shows it.
