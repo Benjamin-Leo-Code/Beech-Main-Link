@@ -361,7 +361,14 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     if (p.kind === 'pdf') throw err('That’s a PDF already', 400);
     if (p.uploaded) throw err('That’s been uploaded already', 409);
     // an email's online pictures are fetched here and put in, so the PDF has them
-    const html = p.kind === 'email' ? (await inlineImages(emailPage(await gmailMessage(it)), pictures)).html : picturePage(p.type, (await original(it, p)).body);
+    let html;
+    let found = null;
+    if (p.kind === 'email') {
+      const r = await inlineImages(emailPage(await gmailMessage(it)), pictures);
+      html = r.html;
+      found = { found: r.found, fetched: r.fetched, failed: r.failed };
+      if (r.failed.length) console.log(`Make PDF (${it.title}): ${r.fetched} of ${r.found} pictures fetched; not: ${r.failed.map((f) => `${f.site} (${f.why})`).join(', ')}`);
+    } else html = picturePage(p.type, (await original(it, p)).body);
     const pdf = await print(html, { fit });
     await fs.mkdir(madeDir, { recursive: true });
     const file = `${crypto.createHash('sha1').update(`${id}/${partId}`).digest('hex')}.pdf`;
@@ -369,7 +376,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     entry(id).made[partId] = file;
     await save();
     p.made = true;
-    return { ok: true, size: pdf.length };
+    return { ok: true, size: pdf.length, ...(found ? { pictures: found } : {}) };
   }
 
   /* ---------- Paperless ---------- */

@@ -210,7 +210,8 @@ test('online pictures are fetched and put in for the PDF; home-network ones are 
       + `<img src="${pics.url}/missing.png"><img src="${pics.url}/page"><img src="data:image/gif;base64,R0lG">`;
     const r = await inlineImages(html, { allowPrivate: true });
     assert.equal(r.fetched, 2); // a.png (once, used twice) and the sniffed JPEG
-    assert.equal(r.failed, 2);
+    assert.equal(r.found, 4);
+    assert.deepEqual(r.failed.map((f) => f.why).sort(), ['HTTP 404', 'not a picture (text/html)']);
     assert.doesNotMatch(r.html, /loading=|srcset=/);
     assert.match(r.html, /<img src="data:image\/png;base64,/);
     assert.match(r.html, /background='data:image\/jpeg;base64,/);
@@ -223,6 +224,7 @@ test('online pictures are fetched and put in for the PDF; home-network ones are 
     const before = pics.seen.length;
     const r2 = await inlineImages(`<img src="${pics.url}/a.png">`);
     assert.equal(r2.fetched, 0);
+    assert.equal(r2.failed[0].why, 'on the home network');
     assert.equal(pics.seen.length, before);
     for (const ip of ['192.168.10.80', '10.0.0.1', '127.0.0.1', '172.20.1.1', '169.254.1.1', '::1', 'fd00::1', '::ffff:192.168.1.1']) assert.equal(isPrivate(ip), true, ip);
     for (const ip of ['142.250.180.4', '172.32.0.1', '2a00:1450::1']) assert.equal(isPrivate(ip), false, ip);
@@ -241,5 +243,18 @@ test('a picture that redirects is followed', async () => {
     const r = await inlineImages(`<img src="${pics.url}/r">`, { allowPrivate: true });
     assert.equal(r.fetched, 1);
     assert.match(r.html, /data:image\/gif;base64,/);
+  } finally { pics.close(); }
+});
+
+test('pictures written without quotes, or starting //, are found too', async () => {
+  const { inlineImages } = await import('../server/integrations/inline-images.js');
+  const pics = await fakeServer((req, res) => { res.setHeader('content-type', 'image/gif'); res.end('GIF89a'); });
+  try {
+    const host = pics.url.replace(/^http:/, '');
+    const r = await inlineImages(`<img src=${pics.url}/a.gif width=10><img SRC="${host}/b.gif">`, { allowPrivate: true });
+    assert.equal(r.found, 2);
+    // (// is taken as https, which this test server doesn't speak: found, but not fetched)
+    assert.equal(r.fetched, 1);
+    assert.match(r.html, /<img src="data:image\/gif;base64,[^"]+" width=10>/);
   } finally { pics.close(); }
 });

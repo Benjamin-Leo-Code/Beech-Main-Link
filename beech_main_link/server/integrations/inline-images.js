@@ -60,67 +60,88 @@ function typeOf(header, b) {
   return null;
 }
 
+const why = (reason) => Object.assign(new Error(reason), { why: reason });
+
 async function fetchPicture(url, { dispatcher, budget }) {
   // redirects followed here, so each address is checked (one written as an IP skips the lookup)
   let res;
   const signal = AbortSignal.timeout(TIMEOUT);
   for (let hops = 0; ; hops++) {
     const u = new URL(url);
-    if (!/^https?:$/.test(u.protocol)) return null;
+    if (!/^https?:$/.test(u.protocol)) throw why('not a web address');
     const host = u.hostname.replace(/^\[|\]$/g, '');
-    if (dispatcher && net.isIP(host) && isPrivate(host)) return null;
+    if (dispatcher && net.isIP(host) && isPrivate(host)) throw why('on the home network');
     res = await fetch(u, { dispatcher, headers: { 'user-agent': UA, accept: 'image/avif,image/webp,image/png,image/*;q=0.8,*/*;q=0.5' }, signal, redirect: 'manual' });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       res.body?.cancel?.();
-      if (hops >= 5) return null;
+      if (hops >= 5) throw why('too many redirects');
       url = new URL(res.headers.get('location'), u).href;
       continue;
     }
     break;
   }
-  if (!res.ok) { res.body?.cancel?.(); return null; }
+  if (!res.ok) { res.body?.cancel?.(); throw why(`HTTP ${res.status}`); }
   const chunks = [];
   let n = 0;
   for await (const c of res.body) {
     n += c.length;
-    if (n > MAX_BYTES || n > budget.left) { res.body?.cancel?.(); return null; }
+    if (n > MAX_BYTES || n > budget.left) { res.body?.cancel?.(); throw why('too big'); }
     chunks.push(c);
   }
   const bytes = Buffer.concat(chunks);
   const type = typeOf(res.headers.get('content-type'), bytes);
-  if (!type) return null;
+  if (!type) throw why(`not a picture (${String(res.headers.get('content-type') || 'no type').split(';')[0]})`);
   budget.left -= n;
   return `data:${type};base64,${bytes.toString('base64')}`;
 }
 
+// The web address in an attribute or url(), as fetched: entities decoded, and one starting // given
+// https.
+const absolute = (u) => { const d = decode(u); return d.startsWith('//') ? `https:${d}` : d; };
+// (why a fetch failed, put plainly)
+function reasonOf(e) {
+  if (e?.why) return e.why;
+  if (e?.name === 'TimeoutError' || e?.name === 'AbortError') return 'took too long';
+  const code = e?.cause?.code || e?.code;
+  if (code === 'EPRIVATE') return 'on the home network';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'its address couldn’t be looked up';
+  return code || e?.cause?.message || e?.message || 'failed';
+}
+
 /**
- * The page with its online pictures put in as data: <img src>, background="…", CSS url(…), and
- * srcset (dropped, so the src is used). `allowPrivate` is for tests only.
+ * The page with its online pictures put in as data: <img src> (quoted or not), background="…",
+ * CSS url(…), and srcset (dropped, so the src is used). Says how it went: `found`, `fetched`, and
+ * for each that couldn't be, its site and why. `allowPrivate` is for tests only.
  */
 export async function inlineImages(html, { allowPrivate = false } = {}) {
   const dispatcher = allowPrivate ? undefined : publicOnly;
   // lazy loading and srcset off: the picture in src is the one printed
-  let page = html.replace(/\sloading\s*=\s*(["']?)lazy\1/gi, '').replace(/\ssrcset\s*=\s*("[^"]*"|'[^']*')/gi, '');
+  let page = html.replace(/\sloading\s*=\s*(["']?)lazy\1/gi, '').replace(/\ssrcset\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
-  const attr = /(<(?:img|input|td|table|body|th)\b[^>]*?\s(?:src|background)\s*=\s*)(["'])(https?:\/\/[^"']+)\2/gi;
-  const css = /url\(\s*(["']|&quot;|&#0?39;)?(https?:\/\/[^\s"')]+?)\1\s*\)/gi;
+  const attr = /(<(?:img|input|td|table|body|th|div)\b[^>]*?\s(?:src|background)\s*=\s*)(["']?)((?:https?:)?\/\/[^"'\s>]+)\2/gi;
+  const css = /url\(\s*(["']|&quot;|&#0?39;)?((?:https?:)?\/\/[^\s"')]+?)\1\s*\)/gi;
   const urls = new Set();
-  for (const m of page.matchAll(attr)) urls.add(decode(m[3]));
-  for (const m of page.matchAll(css)) urls.add(decode(m[2]));
-  if (!urls.size) return { html: page, fetched: 0, failed: 0 };
+  for (const m of page.matchAll(attr)) urls.add(absolute(m[3]));
+  for (const m of page.matchAll(css)) urls.add(absolute(m[2]));
+  if (!urls.size) return { html: page, found: 0, fetched: 0, failed: [] };
 
   const list = [...urls].slice(0, MAX_PICTURES);
   const got = new Map();
+  const failed = [];
   const budget = { left: MAX_TOTAL };
   let i = 0;
   await Promise.all(Array.from({ length: Math.min(6, list.length) }, async () => {
     while (i < list.length) {
       const u = list[i++];
-      try { const d = await fetchPicture(u, { dispatcher, budget }); if (d) got.set(u, d); } catch { /* left as it was */ }
+      try { got.set(u, await fetchPicture(u, { dispatcher, budget })); } catch (e) {
+        let site = '';
+        try { site = new URL(u).hostname; } catch { /* (not a web address) */ }
+        failed.push({ site, why: reasonOf(e) });
+      }
     }
   }));
 
-  page = page.replace(attr, (all, pre, q, u) => (got.has(decode(u)) ? `${pre}${q}${got.get(decode(u))}${q}` : all));
-  page = page.replace(css, (all, q, u) => (got.has(decode(u)) ? `url(${q || ""}${got.get(decode(u))}${q || ""})` : all));
-  return { html: page, fetched: got.size, failed: urls.size - got.size };
+  page = page.replace(attr, (all, pre, q, u) => (got.has(absolute(u)) ? `${pre}${q || '"'}${got.get(absolute(u))}${q || '"'}` : all));
+  page = page.replace(css, (all, q, u) => (got.has(absolute(u)) ? `url(${q || ''}${got.get(absolute(u))}${q || ''})` : all));
+  return { html: page, found: urls.size, fetched: got.size, failed };
 }

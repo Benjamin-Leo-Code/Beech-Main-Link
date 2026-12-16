@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+- **More of an email's pictures are found for its PDF**: ones written without quotes, and ones whose address starts `//`.
+- **Make PDF says how the pictures went**: how many it found and put in, and for any it couldn't fetch, the site and why (HTTP 403, took too long, not a picture…). The same goes in the add-on's log. BeechHut 2026.12.16.7 or later shows it.
+
 ## 1.4.0
 - **An email goes once its attachments are uploaded, unless it's been made into a PDF.** An email isn't uploaded itself any more: Make PDF makes it into a PDF, which BeechHut lists under the email like an attachment, to upload (or remove, which throws it away). Once an email's attachments are all uploaded or removed it goes to Gmail's Bin, unless its PDF is still waiting; an email with no attachments goes once its PDF's uploaded. The Inbox count counts what's actually waiting. Needs BeechHut 2026.12.16.6 or later.
 
