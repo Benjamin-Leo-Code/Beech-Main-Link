@@ -113,7 +113,7 @@ An email and each of its attachments are separate rows in the list, each uploade
 
 **Setting it up**
 
-1. **Gotenberg**: on Unraid, add a container from the image `gotenberg/gotenberg:8`, with its port `3000` mapped; put its address in **Gotenberg address**.
+1. **Gotenberg**: on Unraid, add a container from the image `gotenberg/gotenberg:8`, with its port `3000` mapped; put its address in **Gotenberg address**. If **Make PDF** says Gotenberg dropped the connection, look at its container's log: its Chrome is usually short of memory (don't cap the container below 1 GB).
 2. **Paperless**: make an API token and put it, with Paperless's address, in the options.
 3. **Gmail**: make the `Paperless` label, turn on 2-Step Verification, make an app password, and put the address and app password in the options. Give an email the label and it turns up in the Inbox. For payslips (or anything else with a shared PDF password), make a second label, say `Payslips`, and put it and the password in the options: its emails turn up in the Inbox too, marked with a padlock, and their PDFs open without asking.
 4. **Scans**: make a share on Unraid (say `scans`) and have the Mac's scanning app (or the scanner) save to it. In Home Assistant, **Settings → System → Storage → Add network storage**, with **Usage: Share** and the name `scans`: it then appears to this add-on as `/share/scans`.

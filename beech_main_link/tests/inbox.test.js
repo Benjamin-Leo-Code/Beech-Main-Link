@@ -165,3 +165,26 @@ test('an email and its attachments are dealt with one by one: the email goes onc
   assert.equal(waiting({ source: 'scan', parts: [{ id: 'file', kind: 'pdf' }] }), 1);
   assert.equal(finished({ source: 'scan', parts: [{ id: 'file', kind: 'pdf' }] }), true);
 });
+
+test('Gotenberg dropping the connection: tried once more, then explained', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'inbox-'));
+  await fs.writeFile(path.join(root, 'photo.jpg'), 'JPEGDATA');
+  let drops = 1;
+  const gotenberg = await fakeServer((req, res) => {
+    if (req.url === '/health') { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ status: 'up' })); }
+    if (drops-- > 0) return req.socket.destroy();
+    res.setHeader('content-type', 'application/pdf'); res.end('%PDF-1.7 made');
+  });
+  try {
+    const inbox = createInbox({ scans: { folder: root }, gotenberg: { url: gotenberg.url }, dataDir: path.join(root, 'data') });
+    const [photo] = (await inbox.list()).items;
+    // dropped once: the second go works
+    assert.equal((await inbox.makePdf(photo.id, 'file')).ok, true);
+    // dropped every time: Gotenberg's up, so it says it dropped the job
+    drops = 99;
+    await assert.rejects(inbox.makePdf(photo.id, 'file'), /dropped the connection.*memory/);
+  } finally {
+    gotenberg.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -310,11 +310,33 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     // A4, 1 cm margins, backgrounds printed; "shrink to fit" for wide emails
     for (const [k, v] of Object.entries({ paperWidth: '8.27', paperHeight: '11.69', marginTop: '0.4', marginBottom: '0.4', marginLeft: '0.4', marginRight: '0.4', printBackground: 'true', ...(fit ? { scale: '0.7' } : {}) })) form.append(k, v);
     let res;
-    try {
-      res = await fetch(`${gotenberg.url}/forms/chromium/convert/html`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
-    } catch (e) { throw err(`Couldn’t reach Gotenberg (${e.cause?.code || e.message})`, 502); }
+    for (let go = 1; ; go++) {
+      try {
+        res = await fetch(`${gotenberg.url}/forms/chromium/convert/html`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+        break;
+      } catch (e) {
+        const code = e.cause?.code || e.name || e.message;
+        // a dropped connection (a stale one reused, or Gotenberg restarting) is tried once more
+        if (go === 1 && /ECONNRESET|EPIPE|UND_ERR_SOCKET|other side closed/i.test(`${code} ${e.cause?.message || ''}`)) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+        throw err(await gotenbergTrouble(code), 502);
+      }
+    }
     if (!res.ok) throw err(`Gotenberg couldn’t make the PDF (HTTP ${res.status}: ${(await res.text()).slice(0, 200)})`, 502);
     return Buffer.from(await res.arrayBuffer());
+  }
+  /** Why Gotenberg didn't answer, as plainly as its /health can say. */
+  async function gotenbergTrouble(code) {
+    if (code === 'TimeoutError') return 'Gotenberg took over a minute and was given up on: try Make PDF again, or check its container’s log';
+    let health;
+    try {
+      const r = await fetch(`${gotenberg.url}/health`, { signal: AbortSignal.timeout(5000) });
+      health = r.ok ? await r.json().catch(() => null) : null;
+      if (!health?.status) return `Something answers at ${gotenberg.url}, but it isn’t Gotenberg: check the Gotenberg address on the Configuration tab (${code})`;
+    } catch (e) {
+      return `Couldn’t reach Gotenberg at ${gotenberg.url} (${e.cause?.code || code}): check its container’s running and the address on the Configuration tab`;
+    }
+    if (health.status !== 'up') return `Gotenberg says its Chrome is down (${JSON.stringify(health.details?.chromium?.status || health.status)}): restart its container`;
+    return `Gotenberg dropped the connection while making the PDF (${code}). It’s running now, so it probably restarted mid-job: its Chrome may be short of memory. Check its container’s log, give it more memory, then try again`;
   }
   async function makePdf(id, partId, { fit = false } = {}) {
     const it = await itemOf(id);

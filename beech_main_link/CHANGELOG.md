@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1
+- **Make PDF copes better when Gotenberg drops the connection** (*ECONNRESET*): it tries once more, and if that fails too, asks Gotenberg's health check why and says what to do (wrong address, container down, Chrome down, or Gotenberg restarting mid-job, usually short of memory).
+
 ## 1.3.0
 - **The Inbox lists an email and its attachments separately.** Each attachment is uploaded, or removed from the list, on its own; the email goes to Gmail's Bin once it and all its attachments are dealt with, or when it's deleted (taking any attachments not yet uploaded with it). The Inbox count now counts each waiting email and attachment. Needs BeechHut 2026.12.16.5 or later.
 
