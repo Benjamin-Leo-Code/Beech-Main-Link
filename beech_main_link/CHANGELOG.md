@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0
+- **An email goes once its attachments are uploaded, unless it's been made into a PDF.** An email isn't uploaded itself any more: Make PDF makes it into a PDF, which BeechHut lists under the email like an attachment, to upload (or remove, which throws it away). Once an email's attachments are all uploaded or removed it goes to Gmail's Bin, unless its PDF is still waiting; an email with no attachments goes once its PDF's uploaded. The Inbox count counts what's actually waiting. Needs BeechHut 2026.12.16.6 or later.
+
 ## 1.3.3
 - **An email's pictures now appear in its PDF.** The add-on fetches the pictures an email loads from the internet and puts them into the page before Gotenberg prints it, so they're there even if Gotenberg can't reach the internet itself, and lazy-loaded ones aren't skipped. Pictures at home-network addresses aren't fetched. A PDF already made without its pictures can be made again: **Back to the email**, then **Make PDF**.
 

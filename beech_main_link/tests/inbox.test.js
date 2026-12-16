@@ -145,22 +145,28 @@ test('a password-protected PDF is unlocked with the password, so it goes on with
   }
 });
 
-test('an email and its attachments are dealt with one by one: the email goes once all are', () => {
+test('an email and its attachments: the email goes once they are, unless it was made into a PDF', () => {
   const mail = (email, a, b) => ({ source: 'gmail', parts: [{ id: 'email', kind: 'email', ...email }, { id: 'p2', kind: 'pdf', ...a }, { id: 'p3', kind: 'pdf', ...b }] });
-  // nothing done: three rows waiting, not finished
-  assert.equal(waiting(mail({}, {}, {})), 3);
+  // nothing done: the two PDFs wait (the email itself isn't something to upload)
+  assert.equal(waiting(mail({}, {}, {})), 2);
   assert.equal(finished(mail({}, {}, {})), false);
-  // both PDFs uploaded: only the email waits, and it isn't binned (it stays till it's dealt with)
-  assert.equal(waiting(mail({}, { uploaded: true }, { uploaded: true })), 1);
-  assert.equal(finished(mail({}, { uploaded: true }, { uploaded: true })), false);
-  // the email uploaded first: its PDFs still wait, and Gmail keeps it
-  assert.equal(waiting(mail({ uploaded: true }, {}, {})), 2);
-  assert.equal(finished(mail({ uploaded: true }, {}, {})), false);
-  // the email uploaded, one PDF uploaded and one removed from the list: done (to the Bin)
-  assert.equal(waiting(mail({ uploaded: true }, { uploaded: true }, { skipped: true })), 0);
-  assert.equal(finished(mail({ uploaded: true }, { uploaded: true }, { skipped: true })), true);
-  // (the email can't be "removed": only uploaded, or deleted, which bins it at once)
-  assert.equal(finished(mail({ skipped: true }, { uploaded: true }, { uploaded: true })), false);
+  // both PDFs dealt with, the email never made into a PDF: it goes (to the Bin)
+  assert.equal(waiting(mail({}, { uploaded: true }, { skipped: true })), 0);
+  assert.equal(finished(mail({}, { uploaded: true }, { skipped: true })), true);
+  // made into a PDF: that waits like an attachment, and keeps the email till it's uploaded
+  assert.equal(waiting(mail({ made: true }, {}, {})), 3);
+  assert.equal(waiting(mail({ made: true }, { uploaded: true }, { uploaded: true })), 1);
+  assert.equal(finished(mail({ made: true }, { uploaded: true }, { uploaded: true })), false);
+  assert.equal(finished(mail({ made: true, uploaded: true }, { uploaded: true }, { uploaded: true })), true);
+  // its PDF uploaded first: the attachments still wait, and Gmail keeps it
+  assert.equal(waiting(mail({ made: true, uploaded: true }, {}, {})), 2);
+  assert.equal(finished(mail({ made: true, uploaded: true }, {}, {})), false);
+  // an email with no attachments: waits to be made into a PDF, and goes once that's uploaded
+  const lone = (email) => ({ source: 'gmail', parts: [{ id: 'email', kind: 'email', ...email }] });
+  assert.equal(waiting(lone({})), 1);
+  assert.equal(finished(lone({})), false);
+  assert.equal(waiting(lone({ made: true })), 1);
+  assert.equal(finished(lone({ made: true, uploaded: true })), true);
   // a scan: one row, and done once it's uploaded
   assert.equal(waiting({ source: 'scan', parts: [{ id: 'file', kind: 'pdf' }] }), 1);
   assert.equal(finished({ source: 'scan', parts: [{ id: 'file', kind: 'pdf' }] }), true);

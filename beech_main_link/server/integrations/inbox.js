@@ -6,13 +6,15 @@
  *    uploaded without it.
  *  - Scans: PDFs and pictures in a folder (a share on Unraid, added to Home Assistant's storage).
  *
- * Only PDFs are ever uploaded. A PDF attachment or scan goes as it is; an email itself, or a
- * picture, is made into a PDF first (Gotenberg's Chrome printer), shown, and then uploaded. An
- * email and each of its attachments are dealt with separately (BeechHut lists them as rows of their
- * own): each is uploaded, or an attachment removed from the list without uploading. The email goes
- * to Gmail's Bin once it and all its attachments are dealt with, or when it's deleted (dismissed),
- * which takes any attachments not yet uploaded with it. A scan's deleted once it's uploaded, or
- * dismissed.
+ * Only PDFs are ever uploaded. A PDF attachment or scan goes as it is; a picture is made into a
+ * PDF first (Gotenberg's Chrome printer), shown, and then uploaded. An email isn't uploaded
+ * itself: it can be made into a PDF, which BeechHut lists under it like an attachment, to be
+ * uploaded like any other PDF (or taken off the list again, which throws the PDF away). Each of
+ * an email's attachments is dealt with on its own: uploaded, or removed from the list. The email
+ * goes to Gmail's Bin once its attachments are all dealt with, unless it's been made into a PDF:
+ * then it waits for that to be uploaded (or thrown away) too. An email with no attachments goes
+ * once its PDF's uploaded. Deleting (dismissing) an email bins it whatever's left, its attachments
+ * and PDF going with it. A scan's deleted once it's uploaded, or dismissed.
  *
  * Kept in the data folder's inbox/: state.json (what's been uploaded, and the PDFs made) and
  * made/ (those PDFs, until their item's gone).
@@ -46,12 +48,24 @@ const fileSafe = (s) => String(s || 'Document').replace(/[\\/:*?"<>|\u0000-\u001
  * is uploaded or removed from the list (then it goes to Gmail's Bin). */
 export function finished(it) {
   if (it.source !== 'gmail') return true;
-  return it.parts.every((x) => x.uploaded || (x.kind !== 'email' && x.skipped));
+  const email = it.parts.find((x) => x.kind === 'email');
+  const atts = it.parts.filter((x) => x.kind !== 'email');
+  if (!atts.every((x) => x.uploaded || x.skipped)) return false;
+  // the attachments are done: the email goes, unless it's been made into a PDF that's waiting
+  // (or it had no attachments, so its own PDF is the only thing it's for)
+  if (!email || email.uploaded) return true;
+  return atts.length > 0 && !email.made;
 }
-/** What's waiting in it, counted as BeechHut lists it: an email (till it's uploaded), and each of
- * its attachments (till it's uploaded or removed); a scan, one. */
+/** What's waiting in it, counted as BeechHut lists it: each attachment (till it's uploaded or
+ * removed), the email's PDF once made (till it's uploaded), and an email with no attachments
+ * (till it's made into a PDF); a scan, one. */
 export function waiting(it) {
-  return it.source !== 'gmail' ? 1 : it.parts.filter((x) => !x.uploaded && !(x.kind !== 'email' && x.skipped)).length;
+  if (it.source !== 'gmail') return 1;
+  const email = it.parts.find((x) => x.kind === 'email');
+  const atts = it.parts.filter((x) => x.kind !== 'email');
+  const n = atts.filter((x) => !x.uploaded && !x.skipped).length;
+  if (!email || email.uploaded) return n;
+  return n + (email.made || !atts.length ? 1 : 0);
 }
 
 /** The email laid out for showing (`preview`: online pictures blocked) or printing to PDF. */
@@ -345,6 +359,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     const it = await itemOf(id);
     const p = partOf(it, partId);
     if (p.kind === 'pdf') throw err('That’s a PDF already', 400);
+    if (p.uploaded) throw err('That’s been uploaded already', 409);
     // an email's online pictures are fetched here and put in, so the PDF has them
     const html = p.kind === 'email' ? (await inlineImages(emailPage(await gmailMessage(it)), pictures)).html : picturePage(p.type, (await original(it, p)).body);
     const pdf = await print(html, { fit });
@@ -394,18 +409,26 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir, pictu
     if (done) await bin(it);
     return { ok: true, task: typeof task === 'string' ? task : null, gone: done };
   }
-  // Dismissed: the email (to Gmail's Bin, its attachments not yet uploaded going with it) or the
-  // scan (deleted); or, `partId` one of an email's attachments, just that one, taken off the list
-  // without uploading (the email going to the Bin if that was the last thing left).
+  // Dismissed: the email (to Gmail's Bin, whatever's left of it going too) or the scan (deleted).
+  // Or, with `partId`, one row of an email's: an attachment, taken off the list without
+  // uploading; or the email's PDF, thrown away (the email can be made into one again). Either
+  // way the email goes to the Bin if that was the last thing it was waiting for.
   async function dismiss(id, partId = null) {
     const it = await itemOf(id);
-    if (it.source === 'gmail' && partId && partId !== 'email') {
+    if (it.source === 'gmail' && partId) {
       const p = partOf(it, partId);
       if (p.uploaded) throw err('That’s been uploaded already', 409);
       const e = entry(id);
-      if (!e.skipped.includes(partId)) e.skipped.push(partId);
+      if (p.kind === 'email') {
+        if (!e.made[partId]) throw err('That email hasn’t been made into a PDF', 409);
+        await fs.rm(path.join(madeDir, path.basename(e.made[partId])), { force: true });
+        delete e.made[partId];
+        p.made = false;
+      } else {
+        if (!e.skipped.includes(partId)) e.skipped.push(partId);
+        p.skipped = true;
+      }
       await save();
-      p.skipped = true;
       const done = finished(it);
       if (done) await bin(it);
       return { ok: true, gone: done };
