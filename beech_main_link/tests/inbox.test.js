@@ -7,6 +7,7 @@ import path from 'node:path';
 import { createInbox, forTesting } from '../server/integrations/inbox.js';
 
 const { attachmentsOf, emailPage } = forTesting;
+const { finished, waiting } = await import('../server/integrations/inbox.js');
 
 test('attachments: PDFs and attached pictures, not the pictures inside the email', () => {
   const tree = { childNodes: [
@@ -142,4 +143,25 @@ test('a password-protected PDF is unlocked with the password, so it goes on with
   } finally {
     await fs.rm(root, { recursive: true, force: true });
   }
+});
+
+test('an email and its attachments are dealt with one by one: the email goes once all are', () => {
+  const mail = (email, a, b) => ({ source: 'gmail', parts: [{ id: 'email', kind: 'email', ...email }, { id: 'p2', kind: 'pdf', ...a }, { id: 'p3', kind: 'pdf', ...b }] });
+  // nothing done: three rows waiting, not finished
+  assert.equal(waiting(mail({}, {}, {})), 3);
+  assert.equal(finished(mail({}, {}, {})), false);
+  // both PDFs uploaded: only the email waits, and it isn't binned (it stays till it's dealt with)
+  assert.equal(waiting(mail({}, { uploaded: true }, { uploaded: true })), 1);
+  assert.equal(finished(mail({}, { uploaded: true }, { uploaded: true })), false);
+  // the email uploaded first: its PDFs still wait, and Gmail keeps it
+  assert.equal(waiting(mail({ uploaded: true }, {}, {})), 2);
+  assert.equal(finished(mail({ uploaded: true }, {}, {})), false);
+  // the email uploaded, one PDF uploaded and one removed from the list: done (to the Bin)
+  assert.equal(waiting(mail({ uploaded: true }, { uploaded: true }, { skipped: true })), 0);
+  assert.equal(finished(mail({ uploaded: true }, { uploaded: true }, { skipped: true })), true);
+  // (the email can't be "removed": only uploaded, or deleted, which bins it at once)
+  assert.equal(finished(mail({ skipped: true }, { uploaded: true }, { uploaded: true })), false);
+  // a scan: one row, and done once it's uploaded
+  assert.equal(waiting({ source: 'scan', parts: [{ id: 'file', kind: 'pdf' }] }), 1);
+  assert.equal(finished({ source: 'scan', parts: [{ id: 'file', kind: 'pdf' }] }), true);
 });

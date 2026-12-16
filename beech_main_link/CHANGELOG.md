@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0
+- **The Inbox lists an email and its attachments separately.** Each attachment is uploaded, or removed from the list, on its own; the email goes to Gmail's Bin once it and all its attachments are dealt with, or when it's deleted (taking any attachments not yet uploaded with it). The Inbox count now counts each waiting email and attachment. Needs BeechHut 2026.12.16.5 or later.
+
 ## 1.2.0
 - The Inbox can read a **second Gmail label for password-protected PDFs** (payslips, say): its emails' PDFs are unlocked with the password set in the options, then shown and uploaded to Paperless without it. New options: **Gmail label for password-protected PDFs** and **Password for that label's PDFs** (both off until filled in). The add-on now includes qpdf to do the unlocking.
 

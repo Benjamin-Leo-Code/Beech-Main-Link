@@ -7,10 +7,12 @@
  *  - Scans: PDFs and pictures in a folder (a share on Unraid, added to Home Assistant's storage).
  *
  * Only PDFs are ever uploaded. A PDF attachment or scan goes as it is; an email itself, or a
- * picture, is made into a PDF first (Gotenberg's Chrome printer), shown, and then uploaded. After
- * an upload an email goes to Gmail's Bin and a scan is deleted, except that an email with two or
- * more attachments stays until every attachment's been uploaded (or it's dismissed). Dismiss bins
- * it without uploading anything.
+ * picture, is made into a PDF first (Gotenberg's Chrome printer), shown, and then uploaded. An
+ * email and each of its attachments are dealt with separately (BeechHut lists them as rows of their
+ * own): each is uploaded, or an attachment removed from the list without uploading. The email goes
+ * to Gmail's Bin once it and all its attachments are dealt with, or when it's deleted (dismissed),
+ * which takes any attachments not yet uploaded with it. A scan's deleted once it's uploaded, or
+ * dismissed.
  *
  * Kept in the data folder's inbox/: state.json (what's been uploaded, and the PDFs made) and
  * made/ (those PDFs, until their item's gone).
@@ -38,6 +40,18 @@ const when = (d) => {
 };
 const who = (a) => (a?.value || a || []).map?.((x) => (x.name ? `${x.name} <${x.address}>` : x.address)).filter(Boolean).join(', ') || '';
 const fileSafe = (s) => String(s || 'Document').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Document';
+
+/** Done with: a scan once it's uploaded; an email once it's uploaded and each of its attachments
+ * is uploaded or removed from the list (then it goes to Gmail's Bin). */
+export function finished(it) {
+  if (it.source !== 'gmail') return true;
+  return it.parts.every((x) => x.uploaded || (x.kind !== 'email' && x.skipped));
+}
+/** What's waiting in it, counted as BeechHut lists it: an email (till it's uploaded), and each of
+ * its attachments (till it's uploaded or removed); a scan, one. */
+export function waiting(it) {
+  return it.source !== 'gmail' ? 1 : it.parts.filter((x) => !x.uploaded && !(x.kind !== 'email' && x.skipped)).length;
+}
 
 /** The email laid out for showing (`preview`: online pictures blocked) or printing to PDF. */
 export function emailPage(mail, { preview = false } = {}) {
@@ -125,7 +139,11 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     await fs.writeFile(tmp, JSON.stringify(state, null, 2));
     await fs.rename(tmp, stateFile);
   };
-  const entry = (id) => (state[id] ||= { uploaded: [], made: {}, tasks: {} });
+  const entry = (id) => {
+    const e = (state[id] ||= { uploaded: [], made: {}, tasks: {} });
+    e.skipped ||= [];
+    return e;
+  };
 
   /* ---------- Gmail ---------- */
 
@@ -241,6 +259,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
       for (const p of it.parts) {
         p.made = Boolean(e?.made?.[p.id]);
         p.uploaded = Boolean(e?.uploaded?.includes(p.id));
+        p.skipped = Boolean(e?.skipped?.includes(p.id));
         if (e?.tasks?.[p.id]) p.task = e.tasks[p.id];
       }
     }
@@ -324,13 +343,6 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     if (!res.ok) throw err(`Paperless said no (HTTP ${res.status}${res.status === 401 || res.status === 403 ? ': check the token' : `: ${text.slice(0, 200)}`})`, 502);
     try { return JSON.parse(text); } catch { return text; }
   }
-  // After an upload: an email goes to the Bin unless it has two or more attachments and some
-  // aren't uploaded yet; a scan's deleted.
-  const finished = (it) => {
-    if (it.source !== 'gmail') return true;
-    const atts = it.parts.filter((x) => x.kind !== 'email');
-    return atts.length < 2 || atts.every((x) => x.uploaded);
-  };
   async function bin(it) {
     if (it.source === 'gmail') await gmailBin(it);
     else await fs.rm(scanPath(it), { force: true });
@@ -341,6 +353,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     const it = await itemOf(id);
     const p = partOf(it, partId);
     if (p.uploaded) throw err('That’s been uploaded already', 409);
+    if (p.skipped) throw err('That was removed from the Inbox', 409);
     const pdf = await pdfOf(it, p);
     const name = `${fileSafe(p.kind === 'email' ? it.title : p.name.replace(/\.[a-z0-9]+$/i, ''))}.pdf`;
     const form = new FormData();
@@ -355,10 +368,26 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
     if (done) await bin(it);
     return { ok: true, task: typeof task === 'string' ? task : null, gone: done };
   }
-  async function dismiss(id) {
-    await bin(await itemOf(id));
-    return { ok: true };
+  // Dismissed: the email (to Gmail's Bin, its attachments not yet uploaded going with it) or the
+  // scan (deleted); or, `partId` one of an email's attachments, just that one, taken off the list
+  // without uploading (the email going to the Bin if that was the last thing left).
+  async function dismiss(id, partId = null) {
+    const it = await itemOf(id);
+    if (it.source === 'gmail' && partId && partId !== 'email') {
+      const p = partOf(it, partId);
+      if (p.uploaded) throw err('That’s been uploaded already', 409);
+      const e = entry(id);
+      if (!e.skipped.includes(partId)) e.skipped.push(partId);
+      await save();
+      p.skipped = true;
+      const done = finished(it);
+      if (done) await bin(it);
+      return { ok: true, gone: done };
+    }
+    await bin(it);
+    return { ok: true, gone: true };
   }
+
   async function task(taskId) {
     const r = await paperlessCall(`/api/tasks/?task_id=${encodeURIComponent(taskId)}`);
     const t = Array.isArray(r) ? r[0] : r?.results?.[0];
@@ -372,7 +401,7 @@ export function createInbox({ gmail, scans, gotenberg, paperless, dataDir }) {
       const l = await list();
       return { items: l.items.map(({ uid, file, mailbox, ...x }) => ({ ...x, parts: x.parts.map(({ imapPart, ...p }) => p) })), errors: l.errors };
     },
-    async count() { return (await list()).items.length; },
+    async count() { return (await list()).items.reduce((n, it) => n + waiting(it), 0); },
     async preview(id) {
       const it = await itemOf(id);
       if (it.source !== 'gmail') throw err('Only an email has a preview', 400);

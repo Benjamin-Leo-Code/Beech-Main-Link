@@ -100,7 +100,7 @@ Each photo is saved as `YYYY-MM-DD-HHMMSS-<random>.jpg`, so the names sort newes
 
 BeechHut's **Inbox** tab shows documents waiting to go to Paperless-ngx, from two places: the emails with a **Gmail label** (`Paperless`), and **scans** saved to a folder. An email shows as Gmail would show it; a PDF attachment or scan can be uploaded as it is, and an email itself (or a picture) is first made into a PDF with **Make PDF**, shown, and then uploaded. Only PDFs ever reach Paperless.
 
-After an upload the email goes to **Gmail's Bin** (Gmail deletes it for good after 30 days) and a scan is **deleted**, except that an email with two or more attachments stays until they've all been uploaded. **Dismiss** bins it (or deletes the scan) without uploading anything. Each part is off until it's filled in:
+An email and each of its attachments are separate rows in the list, each uploaded (or, for an attachment, removed from the list) on its own; several PDFs can be ticked and uploaded together. Once an email and all its attachments are dealt with it goes to **Gmail's Bin** (Gmail deletes it for good after 30 days); a scan is **deleted** once uploaded. **Delete** bins an email (or deletes a scan) without uploading anything, and takes any attachments not yet uploaded with it. Each part is off until it's filled in:
 
 | Option | What it does |
 | --- | --- |

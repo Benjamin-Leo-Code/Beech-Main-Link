@@ -149,7 +149,7 @@ app.get('/api/inbox/:id/original/:part', async (req, reply) => {
 app.get('/api/inbox/:id/pdf/:part', async (req, reply) => reply.header('cache-control', 'no-store').type('application/pdf').send(await inboxOn().pdf(req.params.id, req.params.part)));
 app.post('/api/inbox/:id/make-pdf', async (req) => inboxOn().makePdf(req.params.id, req.body?.part, { fit: Boolean(req.body?.fit) }));
 app.post('/api/inbox/:id/upload', async (req) => inboxOn().upload(req.params.id, req.body?.part));
-app.post('/api/inbox/:id/dismiss', async (req) => inboxOn().dismiss(req.params.id));
+app.post('/api/inbox/:id/dismiss', async (req) => inboxOn().dismiss(req.params.id, req.body?.part || null));
 
 // ── Files: the general file store ───────────────────────────────────────────
 // GET /api/files/<path> its contents · GET /api/list/<folder> (or /api/list) what's in it ·
