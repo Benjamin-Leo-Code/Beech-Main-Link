@@ -75,7 +75,17 @@ export async function buildOverview({ c, config }) {
     for (const { e, detail } of low) add('warning', 'Home Assistant', e.name.replace(/ battery( level)?$/i, ''), detail, 'home', 'battery', { room: ctx[e.id]?.area || null });
     // Every unavailable entity (batteries are already under Batteries), with the device it belongs to.
     // If the device lookup fails, they're simply listed without devices.
-    for (const e of s.filter((x) => x.state === 'unavailable' && x.deviceClass !== 'battery').sort((a, b) => a.name.localeCompare(b.name))) {
+    // (but not a device that's already under Batteries for having no battery: its other things are
+    // unavailable because of that, so they'd only be listed twice)
+    const flat = s.filter((e) => e.deviceClass === 'battery' && e.state === 'unavailable');
+    const flatDevices = new Set(flat.map((e) => ctx[e.id]?.device).filter(Boolean).map((d) => d.toLowerCase()));
+    const flatNames = flat.map((e) => e.name.replace(/ battery( level)?$/i, '').toLowerCase());
+    const ofFlat = (e) => {
+      const device = ctx[e.id]?.device;
+      if (device) return flatDevices.has(device.toLowerCase());
+      return flatNames.some((n) => e.name.toLowerCase().startsWith(`${n} `));
+    };
+    for (const e of s.filter((x) => x.state === 'unavailable' && x.deviceClass !== 'battery' && !ofFlat(x)).sort((a, b) => a.name.localeCompare(b.name))) {
       const device = ctx[e.id]?.device || null;
       // HA names entities "<device> <entity>"; inside a device group the device part is redundant.
       const short = device && e.name.toLowerCase().startsWith(`${device.toLowerCase()} `) ? e.name.slice(device.length + 1) : e.name;

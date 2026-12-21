@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.1
+- **No more doubles in Needs attention**: a device listed under Batteries because its battery's unavailable (often a flat one) no longer has its other unavailable things listed again under Unavailable.
+
 ## 1.6.0
 - **Emails saved as .eml files in the scans folder** are read as emails: shown as Gmail's are, their PDFs and pictures uploaded, and the email made into a PDF if wanted, the same rules as the Paperless label's. Once one's done (or deleted), its .eml file is deleted. BeechHut 2026.12.16.10 or later lists them under **Emails**.
 

@@ -83,6 +83,7 @@ const entities = [
   sensor('sensor.old_template', 'Old template sensor', 'unavailable', null, null),
   sensor('binary_sensor.smoke_alarm_battery', 'Smoke alarm battery', 'on', null, 'battery'),
   sensor('sensor.landing_sensor_battery', 'Landing sensor battery', 'unavailable', '%', 'battery'),
+  sensor('sensor.landing_sensor_temperature', 'Landing sensor temperature', 'unavailable', '°C', 'temperature'),
 ];
 
 const uDevices = [
@@ -144,7 +145,7 @@ export const demo = {
       return {
         'sensor.boiler_pressure': c('Boiler', 'Utility room'), 'sensor.shed_temperature': c('Shed sensor', 'Shed'),
         'sensor.shed_sensor_humidity': c('Shed sensor', 'Shed'), 'switch.garden_lights': c('Garden lights', 'Garden'),
-        'sensor.landing_sensor_battery': c('Landing sensor', 'Landing'), 'sensor.front_door_battery': c('Front door lock', 'Hall'),
+        'sensor.landing_sensor_battery': c('Landing sensor', 'Landing'), 'sensor.landing_sensor_temperature': c('Landing sensor', 'Landing'), 'sensor.front_door_battery': c('Front door lock', 'Hall'),
         'sensor.hallway_motion_battery': c('Hallway motion', 'Hall'), 'binary_sensor.smoke_alarm_battery': c('Smoke alarm', 'Kitchen'),
       };
     },
