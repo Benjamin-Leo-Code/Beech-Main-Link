@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.2
+- **Batteries: one row per device.** A device with more than one battery entity (a percentage and a "low" sensor, say) was listed once for each; now it's listed once (its percentage if it has one, else Low, else Unavailable).
+- **Devices told apart by Home Assistant's device id**, not their names, so a flat battery's device has its other unavailable things kept off Unavailable even when another device has the same name (one paired again, say).
+
 ## 1.6.1
 - **No more doubles in Needs attention**: a device listed under Batteries because its battery's unavailable (often a flat one) no longer has its other unavailable things listed again under Unavailable.
 

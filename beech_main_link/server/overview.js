@@ -61,28 +61,42 @@ export async function buildOverview({ c, config }) {
       add('info', 'Home Assistant', u.attrs.title || u.name.replace(/ update$/i, ''), `${u.attrs.installed_version} → ${u.attrs.latest_version}`, 'home', 'update',
         { entity: u.id, installing: Boolean(u.attrs.in_progress) });
     }
-    // Low batteries: percentage sensors at or below the threshold, battery binary sensors reporting "low",
-    // and any battery sensor that's unavailable (often a flat battery). Unavailable ones go last.
+    // Low batteries, one row per device (a device can have several battery entities: a percentage
+    // and a "low" sensor, say): a percentage at or below the threshold, a battery binary sensor
+    // reporting "low", or every battery entity it has unavailable (often a flat battery: those go
+    // last). Devices are told apart by Home Assistant's device id (two can share a name); a battery
+    // with no device is a row of its own.
     const limit = config.homeassistant?.lowBattery ?? 20;
-    const low = [
-      ...s.filter((e) => e.deviceClass === 'battery' && e.unit === '%' && e.state !== '' && Number(e.state) <= limit)
-        .map((e) => ({ e, level: Number(e.state), detail: `${e.state}%` })),
-      ...s.filter((e) => e.domain === 'binary_sensor' && e.deviceClass === 'battery' && e.state === 'on')
-        .map((e) => ({ e, level: -1, detail: 'Low' })),
-      ...s.filter((e) => e.deviceClass === 'battery' && e.state === 'unavailable')
-        .map((e) => ({ e, level: 1000, detail: 'Unavailable' })),
-    ].sort((a, b) => a.level - b.level);
-    for (const { e, detail } of low) add('warning', 'Home Assistant', e.name.replace(/ battery( level)?$/i, ''), detail, 'home', 'battery', { room: ctx[e.id]?.area || null });
-    // Every unavailable entity (batteries are already under Batteries), with the device it belongs to.
-    // If the device lookup fails, they're simply listed without devices.
-    // (but not a device that's already under Batteries for having no battery: its other things are
-    // unavailable because of that, so they'd only be listed twice)
-    const flat = s.filter((e) => e.deviceClass === 'battery' && e.state === 'unavailable');
-    const flatDevices = new Set(flat.map((e) => ctx[e.id]?.device).filter(Boolean).map((d) => d.toLowerCase()));
-    const flatNames = flat.map((e) => e.name.replace(/ battery( level)?$/i, '').toLowerCase());
+    const keyOf = (e) => ctx[e.id]?.deviceId || (ctx[e.id]?.device ? `name:${ctx[e.id].device.toLowerCase()}` : null);
+    const byDev = new Map();
+    for (const e of s.filter((x) => x.deviceClass === 'battery')) {
+      const k = keyOf(e) || `entity:${e.id}`;
+      byDev.set(k, [...(byDev.get(k) || []), e]);
+    }
+    const flatKeys = new Set();
+    const flatNames = [];
+    const low = [];
+    for (const [k, es] of byDev) {
+      const pcts = es.filter((e) => e.unit === '%' && e.state !== '' && e.state !== 'unavailable' && Number.isFinite(Number(e.state))).map((e) => Number(e.state));
+      const pct = pcts.length ? Math.min(...pcts) : null;
+      const isLow = es.some((e) => e.domain === 'binary_sensor' && e.state === 'on');
+      const flat = es.every((e) => e.state === 'unavailable');
+      const e = es[0];
+      const name = ctx[e.id]?.device || e.name.replace(/ battery( level)?$/i, '');
+      if (flat) { flatKeys.add(k); flatNames.push(name.toLowerCase()); }
+      if (pct !== null && pct <= limit) low.push({ name, e, level: pct, detail: `${pct}%` });
+      else if (isLow) low.push({ name, e, level: -1, detail: 'Low' });
+      else if (flat) low.push({ name, e, level: 1000, detail: 'Unavailable' });
+    }
+    low.sort((a, b) => a.level - b.level);
+    for (const { name, e, detail } of low) add('warning', 'Home Assistant', name, detail, 'home', 'battery', { room: ctx[e.id]?.area || null });
+    // Every unavailable entity, with the device it belongs to; but not batteries (they're under
+    // Batteries), nor anything of a device that's under Batteries for a flat battery (they're
+    // unavailable because of it, so they'd only be listed twice). If the device lookup fails, they're
+    // listed without devices (and a flat battery's things matched by name).
     const ofFlat = (e) => {
-      const device = ctx[e.id]?.device;
-      if (device) return flatDevices.has(device.toLowerCase());
+      const k = keyOf(e);
+      if (k) return flatKeys.has(k);
       return flatNames.some((n) => e.name.toLowerCase().startsWith(`${n} `));
     };
     for (const e of s.filter((x) => x.state === 'unavailable' && x.deviceClass !== 'battery' && !ofFlat(x)).sort((a, b) => a.name.localeCompare(b.name))) {

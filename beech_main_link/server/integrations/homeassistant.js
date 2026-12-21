@@ -39,7 +39,7 @@ export function createHomeAssistant(cfg) {
     },
     /**
      * Device and room (area) for every unavailable entity and every battery sensor, via HA's template API:
-     * { entity_id: { device, area, deviceArea } }. area is the entity's room (or its device's, if the
+     * { entity_id: { device, deviceId, area, deviceArea } }. area is the entity's room (or its device's, if the
      * entity has none of its own); deviceArea is the device's room.
      */
     async entityContext() {
@@ -48,15 +48,15 @@ export function createHomeAssistant(cfg) {
         "{%- for s in states if s.state == 'unavailable' or s.attributes.device_class == 'battery' -%}",
         '{%- set d = device_id(s.entity_id) -%}',
         "{%- set ns.out = ns.out + [[s.entity_id, ((device_attr(d, 'name_by_user') or device_attr(d, 'name') or '') if d else ''),",
-        " (area_name(s.entity_id) or ''), ((area_name(d) or '') if d else '')]] -%}",
+        " (area_name(s.entity_id) or ''), ((area_name(d) or '') if d else ''), (d or '')]] -%}",
         '{%- endfor -%}',
         '{{ ns.out | tojson }}',
       ].join('');
       let rows = await api('/template', { method: 'POST', body: { template }, timeout: 15000 });
       if (typeof rows === 'string') rows = JSON.parse(rows);
       const map = {};
-      for (const [id, device, area, deviceArea] of Array.isArray(rows) ? rows : []) {
-        if (id) map[id] = { device: device || null, area: area || null, deviceArea: deviceArea || null };
+      for (const [id, device, area, deviceArea, deviceId] of Array.isArray(rows) ? rows : []) {
+        if (id) map[id] = { device: device || null, deviceId: deviceId || null, area: area || null, deviceArea: deviceArea || null };
       }
       return map;
     },
