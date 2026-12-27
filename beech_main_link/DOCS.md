@@ -121,6 +121,16 @@ An email's attachments are listed under it, each uploaded (or removed from the l
 
 Pictures an email loads from the internet are left out of its preview (so senders' tracking can't tell it was opened). When the PDF's made, the add-on fetches them itself and puts them in, so Gotenberg doesn't need to reach the internet; it only fetches pictures on the internet, never addresses on your home network. The PDFs made wait in the data folder's `inbox/made/` until their document's gone; `inbox/state.json` remembers what's been uploaded.
 
+### Persona's National Trust map
+
+Persona's **National Trust** tab shows the places with a badge to collect, from the *National Trust Badges* Google My Maps map. Each time the tab's opened, the add-on reads that map's feed (the KML *network link*) and adds any new places. It's only ever added to: a place gone from Google's map is kept and marked as gone, and the tab shows it greyed out until it's removed there. After each sync the add-on downloads every badge photo it doesn't have yet, four at a time, and serves them to the page, so the page never fetches anything from Google.
+
+Kept in the data folder's `persona/national-trust/`: `places.json` (the places, with when each was added or went), `photos/` (the badge photos) and `links.json` (which places in Persona's location history go with which places on the map, and the suggestions turned down). Until the first sync, the places are the map's as they were in December 2026.
+
+| Option | What it's for |
+|---|---|
+| National Trust map's feed | Another Google My Maps feed (KML) to sync with; leave empty for the National Trust badges map |
+
 ### Advanced
 
 For anything the Configuration tab doesn't cover, such as overriding a container's link or setting links in YAML, create `config.yaml` in this add-on's config folder: `/addon_configs/<id>_beech_main_link/` on the host, which the File editor or Studio Code Server add-on can reach. See `config.example.yaml` in the repository.

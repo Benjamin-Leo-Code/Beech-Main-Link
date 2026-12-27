@@ -111,6 +111,8 @@ export function loadConfig() {
       apiBase: trimSlash(pick(o.unifi_api_base, y.unifi?.apiBase) || '/proxy/network/integration/v1'),
       insecure: y.unifi?.insecure !== false,
     } : null,
+    // Persona's National Trust map (integrations/national-trust.js): its Google My Maps feed, if not the usual one
+    nationalTrust: { feed: pick(o.national_trust_feed, y.nationalTrust?.feed) || null },
     // The BeechHut Inbox (integrations/inbox.js): a Gmail label read over IMAP with an app password,
     // a folder of scans, Gotenberg for making PDFs, and Paperless-ngx to upload them to. Each part
     // is off until it's filled in.

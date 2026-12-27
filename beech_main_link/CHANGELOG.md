@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.0
+- **Persona's National Trust map.** The places with a National Trust badge, synced with their Google My Maps map each time Persona's National Trust tab is opened. Only ever added to: places gone from Google's map are kept, marked as gone. Their badge photos are downloaded into the data folder and served from here. The links between them and places in the location history are kept here too. New, optional option: **National Trust map's feed**. Needs Beech Cottage 2026.12.27.1 or later.
+
 ## 1.6.2
 - **Batteries: one row per device.** A device with more than one battery entity (a percentage and a "low" sensor, say) was listed once for each; now it's listed once (its percentage if it has one, else Low, else Unavailable).
 - **Devices told apart by Home Assistant's device id**, not their names, so a flat battery's device has its other unavailable things kept off Unavailable even when another device has the same name (one paired again, say).

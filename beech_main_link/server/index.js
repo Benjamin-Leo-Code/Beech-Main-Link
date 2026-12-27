@@ -8,6 +8,7 @@ import { createUnifi } from './integrations/unifi.js';
 import { createLinks } from './integrations/links.js';
 import { createPhotos, createDemoPhotos } from './integrations/photos.js';
 import { createInbox } from './integrations/inbox.js';
+import { createNationalTrust } from './integrations/national-trust.js';
 import { demo, demoLinks } from './demo.js';
 import { buildOverview } from './overview.js';
 import { createStore } from './store.js';
@@ -40,6 +41,9 @@ if (!imported && !config.demo) {
 const photos = config.demo ? createDemoPhotos(config.photoFrame.aspect) : createPhotos(`${config.dataDir}/photos`);
 // The BeechHut Inbox (off in demo mode: the dashboard's own demo has one)
 const inbox = config.demo ? null : createInbox({ ...config.inbox, dataDir: config.dataDir });
+// Persona's National Trust map (in demo mode, the map as it was, with nothing fetched)
+const nationalTrust = createNationalTrust({ dataDir: config.dataDir, ...(config.nationalTrust?.feed ? { feed: config.nationalTrust.feed } : {}),
+  ...(config.demo ? { fetchImpl: async () => { throw new Error('not fetched in demo mode'); } } : {}) });
 function demoLinkStore() {
   const store = createLinks(demoLinks.map((g) => ({ ...g, items: g.items.map((l) => ({ ...l, check: false })) })));
   return {
@@ -108,6 +112,21 @@ app.get('/api/meta', async () => ({
 }));
 
 app.get('/api/overview', async () => buildOverview({ c, config }));
+
+// Persona's National Trust map: synced with its feed as it's opened (?sync), its badges' photos,
+// taking places off the map, and its links with the places in the location history.
+app.get('/api/national-trust', async (req) => {
+  const synced = 'sync' in (req.query || {}) ? await nationalTrust.sync() : null;
+  return { ...(await nationalTrust.list()), synced };
+});
+app.get('/api/national-trust/:id/photo', async (req, reply) => {
+  const p = await nationalTrust.photo(req.params.id);
+  return reply.header('cache-control', 'private, max-age=86400').type(p.type).send(p.body);
+});
+app.post('/api/national-trust/:id/hide', async (req) => nationalTrust.hide(req.params.id, req.body?.hidden !== false));
+app.post('/api/national-trust/:id/link', async (req) => nationalTrust.link(req.params.id, req.body));
+app.post('/api/national-trust/:id/unlink', async (req) => nationalTrust.unlink(req.params.id, String(req.body?.key || '')));
+app.post('/api/national-trust/:id/turn-down', async (req) => nationalTrust.turnDown(req.params.id, String(req.body?.key || '')));
 
 // Unraid: containers, system, array, VMs
 app.get('/api/containers', async () => need(c.containers, 'Unraid')());

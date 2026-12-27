@@ -1,5 +1,5 @@
 name: Beech Main Link
-version: "1.6.2"
+version: "1.7.0"
 slug: beech_main_link
 description: The work behind Beech Cottage's BeechHut pages, and the private data folder for Beech Cottage and Worksite
 url: https://github.com/Benjamin-Leo-Code/Beech-Main-Link
@@ -49,6 +49,7 @@ options:
   gmail_locked_password: ""
   scans_folder: ""
   gotenberg_url: ""
+  national_trust_feed: ""
   paperless_url: ""
   paperless_token: ""
 schema:
@@ -85,5 +86,6 @@ schema:
   gmail_locked_password: password?
   scans_folder: str?
   gotenberg_url: str?
+  national_trust_feed: str?
   paperless_url: str?
   paperless_token: password?
