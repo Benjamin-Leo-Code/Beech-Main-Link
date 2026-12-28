@@ -11,7 +11,8 @@
  *    yet tried again next time), kept in photos/, and served from here: the page never fetches
  *    from Google.
  *  - Links between a place and the places in Persona's location history (where he's been) are
- *    kept here too (links.json): a place's links, and the suggestions turned down.
+ *    kept here too (links.json): a place's links, and the suggestions turned down; and the visits
+ *    planned there (from the family calendar's events, added on the page).
  *
  * Until the first sync, the places are the map's as they were when this was written
  * (national-trust-seed.json), so the map works even before the feed's been reached.
@@ -119,6 +120,7 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
       }
     }
     if (!links) links = await readJson(linksFile, { links: {}, turnedDown: [] });
+    links.planned ||= [];
     return state;
   }
   const save = () => writeJson(placesFile, state);
@@ -195,7 +197,7 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     const places = Object.values(state.places).map(({ photoFrom, ...p }) => ({ ...p, hasPhoto: has(p.id) }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
     const waiting = places.filter((p) => p.photo && !p.hidden && !p.hasPhoto && !p.photoError).length;
-    return { syncedAt: state.syncedAt, error: lastError, places, photosWaiting: fetching ? waiting : 0, links: links.links, turnedDown: links.turnedDown };
+    return { syncedAt: state.syncedAt, error: lastError, places, photosWaiting: fetching ? waiting : 0, links: links.links, turnedDown: links.turnedDown, planned: links.planned };
   }
 
   const placeOf = (id) => { const p = state.places[id]; if (!p) throw err('That place isn’t on the map', 404); return p; };
@@ -243,5 +245,25 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     return { ok: true };
   }
 
-  return { sync, list, hide, photo, link, unlink, turnDown, photosDone: () => fetching || Promise.resolve() };
+  // A visit planned (a calendar event, added): its event's key (its uid and start: a repeating
+  // event's each time is its own), title, where, and when. One event goes with one place.
+  async function plan(id, ev) {
+    await load();
+    placeOf(id);
+    const key = String(ev?.key || '');
+    if (!key || !ev?.start) throw err('Which event?');
+    links.planned = links.planned.filter((x) => x.key !== key);
+    links.planned.push({ id, key, title: String(ev.title || ''), location: ev.location ? String(ev.location) : null, start: String(ev.start), end: ev.end ? String(ev.end) : null, allDay: Boolean(ev.allDay), at: now().toISOString() });
+    links.turnedDown = links.turnedDown.filter(([i, k]) => !(i === id && k === key));
+    await saveLinks();
+    return { ok: true };
+  }
+  async function unplan(id, key) {
+    await load();
+    links.planned = links.planned.filter((x) => !(x.id === id && x.key === key));
+    await saveLinks();
+    return { ok: true };
+  }
+
+  return { sync, list, hide, photo, link, unlink, turnDown, plan, unplan, photosDone: () => fetching || Promise.resolve() };
 }

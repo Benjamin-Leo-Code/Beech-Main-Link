@@ -127,6 +127,8 @@ app.post('/api/national-trust/:id/hide', async (req) => nationalTrust.hide(req.p
 app.post('/api/national-trust/:id/link', async (req) => nationalTrust.link(req.params.id, req.body));
 app.post('/api/national-trust/:id/unlink', async (req) => nationalTrust.unlink(req.params.id, String(req.body?.key || '')));
 app.post('/api/national-trust/:id/turn-down', async (req) => nationalTrust.turnDown(req.params.id, String(req.body?.key || '')));
+app.post('/api/national-trust/:id/plan', async (req) => nationalTrust.plan(req.params.id, req.body));
+app.post('/api/national-trust/:id/unplan', async (req) => nationalTrust.unplan(req.params.id, String(req.body?.key || '')));
 
 // Unraid: containers, system, array, VMs
 app.get('/api/containers', async () => need(c.containers, 'Unraid')());

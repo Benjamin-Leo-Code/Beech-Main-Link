@@ -90,6 +90,13 @@ test('kept in the data folder: synced, photos downloaded, hidden, linked', async
     l = await nt.list();
     assert.deepEqual(l.links, {});
     assert.deepEqual(l.turnedDown, [['stourhead', 'k2']]);
+    // planned visits: one event with one place; removed again
+    await nt.plan('stourhead', { key: 'cal:u1|2027-03-01', title: 'Stourhead day out', location: 'Stourhead, Mere', start: '2027-03-01', allDay: true });
+    await nt.plan('killerton', { key: 'cal:u1|2027-03-01', title: 'Stourhead day out', start: '2027-03-01' });
+    l = await nt.list();
+    assert.deepEqual(l.planned.map((x) => [x.id, x.key]), [['killerton', 'cal:u1|2027-03-01']]);
+    await nt.unplan('killerton', 'cal:u1|2027-03-01');
+    assert.deepEqual((await nt.list()).planned, []);
     // kept: read again from the folder
     const again = createNationalTrust({ dataDir, feed: 'https://feed/kml', fetchImpl });
     assert.equal((await again.list()).places.find((p) => p.id === 'killerton').hidden, true);
