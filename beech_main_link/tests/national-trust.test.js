@@ -75,6 +75,12 @@ test('kept in the data folder: synced, photos downloaded, hidden, linked', async
     assert.ok(l.places.find((p) => p.id === 'killerton').gone);
     await nt.hide('killerton');
     assert.equal((await nt.list()).places.find((p) => p.id === 'killerton').hidden, true);
+    // no badge (visited, but none got): kept, and through a sync
+    await nt.setNoBadge('stourhead', true);
+    await nt.sync();
+    assert.equal((await nt.list()).places.find((p) => p.id === 'stourhead').noBadge, true);
+    await nt.setNoBadge('stourhead', false);
+    assert.equal((await nt.list()).places.find((p) => p.id === 'stourhead').noBadge, false);
     // a feed that can't be read changes nothing
     feedText = 'not a map';
     assert.match((await nt.sync()).error, /no places/);

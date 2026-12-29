@@ -126,6 +126,7 @@ app.get('/api/national-trust/:id/photo', async (req, reply) => {
   return reply.header('cache-control', 'private, max-age=86400').type(p.type).send(p.body);
 });
 app.post('/api/national-trust/:id/hide', async (req) => nationalTrust.hide(req.params.id, req.body?.hidden !== false));
+app.post('/api/national-trust/:id/no-badge', async (req) => nationalTrust.setNoBadge(req.params.id, req.body?.on !== false));
 app.post('/api/national-trust/:id/link', async (req) => nationalTrust.link(req.params.id, req.body));
 app.post('/api/national-trust/:id/unlink', async (req) => nationalTrust.unlink(req.params.id, String(req.body?.key || '')));
 app.post('/api/national-trust/:id/turn-down', async (req) => nationalTrust.turnDown(req.params.id, String(req.body?.key || '')));

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.1
+- **No badge** on Persona's National Trust map: a visited place can be marked as having no badge got (out of stock, say), kept with the place. Needs Beech Cottage 2026.12.29.2 or later.
+
 ## 1.8.0
 - **Custom places, badges and stamps on Persona's National Trust map.** Places not on Google's map can be added; they're kept through syncs, and can be changed or deleted. A badge photo can be uploaded where the map has none, one per place. Stamp photos can be uploaded, any number per place, kept in the data folder's `persona/national-trust/stamps/`. Needs Beech Cottage 2026.12.29.1 or later.
 

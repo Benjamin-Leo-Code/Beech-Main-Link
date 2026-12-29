@@ -215,6 +215,13 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     await save();
     return { ok: true };
   }
+  // Visited, but no badge got (out of stock, say): `noBadge`, kept with the place.
+  async function setNoBadge(id, on) {
+    await load();
+    state.places[id] = { ...placeOf(id), noBadge: Boolean(on) };
+    await save();
+    return { ok: true };
+  }
   async function photo(id) {
     await load();
     placeOf(id);
@@ -370,5 +377,5 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     return { ok: true };
   }
 
-  return { sync, list, hide, photo, link, unlink, turnDown, plan, unplan, addCustom, editCustom, deleteCustom, setBadge, removeBadge, addStamp, stamp, removeStamp, photosDone: () => fetching || Promise.resolve() };
+  return { sync, list, hide, setNoBadge, photo, link, unlink, turnDown, plan, unplan, addCustom, editCustom, deleteCustom, setBadge, removeBadge, addStamp, stamp, removeStamp, photosDone: () => fetching || Promise.resolve() };
 }
