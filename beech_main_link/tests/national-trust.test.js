@@ -106,3 +106,56 @@ test('kept in the data folder: synced, photos downloaded, hidden, linked', async
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test('custom places: kept through syncs, changed, deleted; a badge where the map has none; stamps', async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'nt-'));
+  const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+  const feedText = kml(placemark('Stourhead', -2.32, 51.1, `<ExtendedData><Data name="gx_media_links"><value>https://example.com/s.jpg</value></Data></ExtendedData>`), placemark('Killerton', -3.45, 50.79));
+  const fetchImpl = async (url) => (url.startsWith('https://feed') ? new Response(feedText) : new Response(JPEG, { headers: { 'content-type': 'image/jpeg' } }));
+  try {
+    const nt = createNationalTrust({ dataDir, feed: 'https://feed/kml', fetchImpl });
+    const { id } = await nt.addCustom({ name: 'Coleton Fishacre', lat: 50.35, lon: -3.54, about: 'Stamp by the door', link: { key: 'k9', name: 'Coleton Fishacre', town: 'Kingswear' } });
+    assert.equal(id, 'custom-coleton-fishacre');
+    await assert.rejects(nt.addCustom({ name: '', lat: 1, lon: 1 }), /name/);
+    await nt.sync();
+    await nt.photosDone();
+    let l = await nt.list();
+    let c = l.places.find((p) => p.id === id);
+    assert.equal(c.gone, null); // (not on Google's map, but not gone)
+    assert.equal(c.custom, true);
+    assert.deepEqual(l.links[id].map((r) => r.key), ['k9']);
+    await nt.editCustom(id, { name: 'Coleton Fishacre House', about: '' });
+    assert.equal((await nt.list()).places.find((p) => p.id === id).name, 'Coleton Fishacre House');
+    await assert.rejects(nt.editCustom('stourhead', { name: 'x' }), /Only a place added here/);
+    // a badge: uploaded where the map has none, one only; not over the map's own
+    await nt.setBadge(id, JPEG);
+    await nt.setBadge(id, JPEG);
+    assert.equal((await nt.list()).places.find((p) => p.id === id).hasPhoto, true);
+    await assert.rejects(nt.setBadge('stourhead', JPEG), /map’s badge/);
+    await assert.rejects(nt.setBadge(id, Buffer.from('not a jpeg')), /JPEG/);
+    await assert.rejects(nt.removeBadge('stourhead'), /Only a badge photo uploaded here/);
+    await nt.removeBadge(id);
+    assert.equal((await nt.list()).places.find((p) => p.id === id).hasPhoto, false);
+    await nt.setBadge(id, JPEG);
+    // stamps: any number, on any place
+    const a = await nt.addStamp('stourhead', JPEG);
+    await nt.addStamp('stourhead', JPEG);
+    l = await nt.list();
+    assert.equal(l.places.find((p) => p.id === 'stourhead').stamps.length, 2);
+    assert.deepEqual((await nt.stamp('stourhead', a.name)).body, JPEG);
+    await nt.removeStamp('stourhead', a.name);
+    assert.equal((await nt.list()).places.find((p) => p.id === 'stourhead').stamps.length, 1);
+    await assert.rejects(nt.stamp('stourhead', '../places.json'), /No such stamp/);
+    // deleted: with its badge, stamps and links
+    await nt.addStamp(id, JPEG);
+    await nt.deleteCustom(id);
+    l = await nt.list();
+    assert.equal(l.places.some((p) => p.id === id), false);
+    assert.equal(l.links[id], undefined);
+    await assert.rejects(nt.deleteCustom('stourhead'), /not on the map|Only a place/);
+    await nt.photosDone();
+  } finally {
+    await new Promise((r) => setTimeout(r, 50));
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});

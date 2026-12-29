@@ -125,7 +125,7 @@ Pictures an email loads from the internet are left out of its preview (so sender
 
 Persona's **National Trust** tab shows the places with a badge to collect, from the *National Trust Badges* Google My Maps map. Each time the tab's opened, the add-on reads that map's feed (the KML *network link*) and adds any new places. It's only ever added to: a place gone from Google's map is kept and marked as gone, and the tab shows it greyed out until it's removed there. After each sync the add-on downloads every badge photo it doesn't have yet, four at a time, and serves them to the page, so the page never fetches anything from Google.
 
-Kept in the data folder's `persona/national-trust/`: `places.json` (the places, with when each was added or went), `photos/` (the badge photos) and `links.json` (which places in Persona's location history go with which places on the map, the visits planned there from the family calendar, and the suggestions turned down). Until the first sync, the places are the map's as they were in December 2026.
+Kept in the data folder's `persona/national-trust/`: `places.json` (the places, with when each was added or went), `photos/` (the badge photos: the map's, or one uploaded where it has none), `stamps/` (the stamp photos uploaded, a folder for each place) and `links.json` (which places in Persona's location history go with which places on the map, the visits planned there from the family calendar, and the suggestions turned down). Places added on the page (not on Google's map) are kept with the rest, and never marked gone. Until the first sync, the places are the map's as they were in December 2026.
 
 | Option | What it's for |
 |---|---|

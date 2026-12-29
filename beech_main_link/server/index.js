@@ -113,6 +113,8 @@ app.get('/api/meta', async () => ({
 
 app.get('/api/overview', async () => buildOverview({ c, config }));
 
+// Photos (the photo frame's, and the National Trust map's badges and stamps) arrive as JPEG bodies.
+app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 // Persona's National Trust map: synced with its feed as it's opened (?sync), its badges' photos,
 // taking places off the map, and its links with the places in the location history.
 app.get('/api/national-trust', async (req) => {
@@ -129,6 +131,19 @@ app.post('/api/national-trust/:id/unlink', async (req) => nationalTrust.unlink(r
 app.post('/api/national-trust/:id/turn-down', async (req) => nationalTrust.turnDown(req.params.id, String(req.body?.key || '')));
 app.post('/api/national-trust/:id/plan', async (req) => nationalTrust.plan(req.params.id, req.body));
 app.post('/api/national-trust/:id/unplan', async (req) => nationalTrust.unplan(req.params.id, String(req.body?.key || '')));
+// (custom places, and the badge and stamp photos uploaded: JPEGs, made smaller on the page)
+const ntPhoto = { bodyLimit: 25 * 1024 * 1024 };
+app.post('/api/national-trust/custom', async (req) => nationalTrust.addCustom(req.body));
+app.post('/api/national-trust/:id/edit', async (req) => nationalTrust.editCustom(req.params.id, req.body));
+app.post('/api/national-trust/:id/delete', async (req) => nationalTrust.deleteCustom(req.params.id));
+app.post('/api/national-trust/:id/badge', ntPhoto, async (req) => nationalTrust.setBadge(req.params.id, req.body));
+app.delete('/api/national-trust/:id/badge', async (req) => nationalTrust.removeBadge(req.params.id));
+app.post('/api/national-trust/:id/stamps', ntPhoto, async (req) => nationalTrust.addStamp(req.params.id, req.body));
+app.get('/api/national-trust/:id/stamps/:name', async (req, reply) => {
+  const p = await nationalTrust.stamp(req.params.id, req.params.name);
+  return reply.header('cache-control', 'private, max-age=31536000, immutable').type(p.type).send(p.body);
+});
+app.delete('/api/national-trust/:id/stamps/:name', async (req) => nationalTrust.removeStamp(req.params.id, req.params.name));
 
 // Unraid: containers, system, array, VMs
 app.get('/api/containers', async () => need(c.containers, 'Unraid')());
@@ -192,7 +207,6 @@ app.delete('/api/files/*', async (req) => store.remove(req.params['*']));
 app.post('/api/import', async () => (imported = await importOld(HA_CONFIG_DIR, config.dataDir)));
 
 // Photo frame. Photos arrive already cropped (by Beech Cottage's Photos page), as JPEG bodies.
-app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 app.get('/api/photos', async () => need(photos, 'The photo frame').list());
 app.post('/api/photos', { bodyLimit: 25 * 1024 * 1024 }, async (req) => {
   if (!Buffer.isBuffer(req.body)) throw Object.assign(new Error('Send the photo as image/jpeg'), { statusCode: 415 });

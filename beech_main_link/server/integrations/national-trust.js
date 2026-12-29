@@ -14,6 +14,11 @@
  *    kept here too (links.json): a place's links, and the suggestions turned down; and the visits
  *    planned there (from the family calendar's events, added on the page).
  *
+ *  - Custom places (`custom`: ones not on Google's map, added on the page) are kept with the rest,
+ *    and never marked gone by a sync; they can be changed and deleted.
+ *  - Each place has at most one badge photo: the map's (downloaded), or, where the map has none,
+ *    one uploaded (`ownBadge`). And any number of stamp photos, uploaded, in stamps/<its id>/.
+ *
  * Until the first sync, the places are the map's as they were when this was written
  * (national-trust-seed.json), so the map works even before the feed's been reached.
  */
@@ -80,7 +85,7 @@ export function merge(kept, feed, now = new Date().toISOString()) {
     places[f.id] = { ...had, name: f.name, lat: f.lat, lon: f.lon, photo: f.photo || had.photo || null, video: f.video || had.video || null, about: f.about || had.about || null, gone: null };
   }
   for (const [id, p] of Object.entries(places)) {
-    if (!inFeed.has(id) && !p.gone) { places[id] = { ...p, gone: now }; gone.push(id); }
+    if (!inFeed.has(id) && !p.gone && !p.custom) { places[id] = { ...p, gone: now }; gone.push(id); }
   }
   return { places, added, gone, back };
 }
@@ -95,6 +100,7 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
   const photoDir = path.join(dir, 'photos');
   const placesFile = path.join(dir, 'places.json');
   const linksFile = path.join(dir, 'links.json');
+  const stampDir = path.join(dir, 'stamps');
   let state = null; // { syncedAt, places: { id: place } }
   let links = null; // { links: { id: [ref] }, turnedDown: [[id, key]] }
   let syncing = null;
@@ -137,7 +143,7 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     fetching = (async () => {
       await fs.mkdir(photoDir, { recursive: true });
       const names = new Set(await fs.readdir(photoDir).catch(() => []));
-      const want = Object.values(state.places).filter((p) => p.photo && !p.hidden && (p.photoFrom !== p.photo || ![...names].some((n) => n.startsWith(`${p.id}.`))));
+      const want = Object.values(state.places).filter((p) => p.photo && !p.hidden && !p.ownBadge && (p.photoFrom !== p.photo || ![...names].some((n) => n.startsWith(`${p.id}.`))));
       let i = 0;
       let changed = false;
       await Promise.all(Array.from({ length: Math.min(4, want.length) }, async () => {
@@ -194,7 +200,9 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     await load();
     const names = new Set(await fs.readdir(photoDir).catch(() => []));
     const has = (id) => [...names].some((n) => n.startsWith(`${id}.`));
-    const places = Object.values(state.places).map(({ photoFrom, ...p }) => ({ ...p, hasPhoto: has(p.id) }))
+    const stamps = {};
+    for (const id of await fs.readdir(stampDir).catch(() => [])) stamps[id] = (await fs.readdir(path.join(stampDir, id)).catch(() => [])).filter((n) => /\.(jpe?g|png|webp)$/i.test(n)).sort();
+    const places = Object.values(state.places).map(({ photoFrom, ...p }) => ({ ...p, hasPhoto: has(p.id), stamps: stamps[p.id] || [] }))
       .sort((a, b) => a.name.localeCompare(b.name, 'en-GB'));
     const waiting = places.filter((p) => p.photo && !p.hidden && !p.hasPhoto && !p.photoError).length;
     return { syncedAt: state.syncedAt, error: lastError, places, photosWaiting: fetching ? waiting : 0, links: links.links, turnedDown: links.turnedDown, planned: links.planned };
@@ -265,5 +273,102 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     return { ok: true };
   }
 
-  return { sync, list, hide, photo, link, unlink, turnDown, plan, unplan, photosDone: () => fetching || Promise.resolve() };
+  /* ---------- Custom places, badges and stamps ---------- */
+
+  const text = (v, max = 2000) => (v == null ? '' : String(v).trim().slice(0, max));
+  const where = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+  // A place not on Google's map: its name, where it is, and notes. (`link`: a place in the
+  // location history it goes with, linked at once.)
+  async function addCustom(body) {
+    await load();
+    const name = text(body?.name, 200);
+    const lat = where(body?.lat);
+    const lon = where(body?.lon);
+    if (!name) throw err('Give it a name');
+    if (lat === null || lon === null || Math.abs(lat) > 90 || Math.abs(lon) > 180) throw err('Where is it?');
+    let id = `custom-${idOf(name) || 'place'}`;
+    for (let n = 2; state.places[id]; n += 1) id = `custom-${idOf(name) || 'place'}-${n}`;
+    state.places[id] = { id, name, lat, lon, photo: null, video: null, about: text(body?.about) || null, custom: true, added: now().toISOString(), gone: null, hidden: false };
+    await save();
+    if (body?.link?.key) await link(id, body.link);
+    return { ok: true, id };
+  }
+  const customOf = (id) => { const p = placeOf(id); if (!p.custom) throw err('Only a place added here can be changed', 400); return p; };
+  async function editCustom(id, body) {
+    await load();
+    const p = customOf(id);
+    const name = body?.name !== undefined ? text(body.name, 200) : p.name;
+    if (!name) throw err('Give it a name');
+    const lat = body?.lat !== undefined ? where(body.lat) : p.lat;
+    const lon = body?.lon !== undefined ? where(body.lon) : p.lon;
+    if (lat === null || lon === null) throw err('Where is it?');
+    state.places[id] = { ...p, name, lat, lon, about: body?.about !== undefined ? text(body.about) || null : p.about };
+    await save();
+    return { ok: true };
+  }
+  // A custom place deleted: and its badge, stamps, links and planned visits.
+  async function deleteCustom(id) {
+    await load();
+    customOf(id);
+    delete state.places[id];
+    await save();
+    const f = await photoFile(id);
+    if (f) await fs.rm(path.join(photoDir, f), { force: true });
+    await fs.rm(path.join(stampDir, id), { recursive: true, force: true });
+    delete links.links[id];
+    links.planned = links.planned.filter((x) => x.id !== id);
+    links.turnedDown = links.turnedDown.filter(([i]) => i !== id);
+    await saveLinks();
+    return { ok: true };
+  }
+  const isJpeg = (b) => Buffer.isBuffer(b) && b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
+  // Its badge, uploaded (one: in place of any it had), where the map has none of its own.
+  async function setBadge(id, body) {
+    await load();
+    const p = placeOf(id);
+    if (p.photo && !p.ownBadge) throw err('It has the map’s badge photo', 409);
+    if (!isJpeg(body)) throw err('Send the photo as a JPEG', 415);
+    await fs.mkdir(photoDir, { recursive: true });
+    const f = await photoFile(id);
+    if (f) await fs.rm(path.join(photoDir, f), { force: true });
+    await fs.writeFile(path.join(photoDir, `${id}.jpg`), body);
+    state.places[id] = { ...p, ownBadge: true, badgeAt: now().toISOString() };
+    await save();
+    return { ok: true };
+  }
+  async function removeBadge(id) {
+    await load();
+    const p = placeOf(id);
+    if (!p.ownBadge) throw err('Only a badge photo uploaded here can be removed', 409);
+    const f = await photoFile(id);
+    if (f) await fs.rm(path.join(photoDir, f), { force: true });
+    state.places[id] = { ...p, ownBadge: false };
+    await save();
+    return { ok: true };
+  }
+  // Its stamps: as many photos as it has, each named when it came.
+  const stampName = (n) => { if (!/^[a-z0-9-]+\.jpg$/.test(String(n))) throw err('No such stamp', 404); return n; };
+  async function addStamp(id, body) {
+    await load();
+    placeOf(id);
+    if (!isJpeg(body)) throw err('Send the photo as a JPEG', 415);
+    const d = path.join(stampDir, id);
+    await fs.mkdir(d, { recursive: true });
+    const name = `${now().getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}.jpg`;
+    await fs.writeFile(path.join(d, name), body);
+    return { ok: true, name };
+  }
+  async function stamp(id, name) {
+    await load();
+    placeOf(id);
+    try { return { type: 'image/jpeg', body: await fs.readFile(path.join(stampDir, id, stampName(name))) }; } catch (e) { if (e.statusCode) throw e; throw err('No such stamp', 404); }
+  }
+  async function removeStamp(id, name) {
+    await load();
+    placeOf(id);
+    await fs.rm(path.join(stampDir, id, stampName(name)), { force: true });
+    return { ok: true };
+  }
+
+  return { sync, list, hide, photo, link, unlink, turnDown, plan, unplan, addCustom, editCustom, deleteCustom, setBadge, removeBadge, addStamp, stamp, removeStamp, photosDone: () => fetching || Promise.resolve() };
 }
