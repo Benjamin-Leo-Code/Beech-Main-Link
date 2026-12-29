@@ -67,8 +67,8 @@ configuration:
     name: Scans folder (Inbox)
     description: Where scans are saved, as this add-on sees it, e.g. /share/scans (a network share added in Settings → System → Storage). Leave empty to leave scans out.
   national_trust_feed:
-    name: National Trust map's feed (Persona)
-    description: The Google My Maps feed (KML) that Persona's National Trust map is synced with. Leave empty for the National Trust badges map.
+    name: National Trust map's feed (Topos)
+    description: The Google My Maps feed (KML) that Topos's National Trust map is synced with. Leave empty for the National Trust badges map.
   gotenberg_url:
     name: Gotenberg address (Inbox)
     description: Makes emails and pictures into PDFs, e.g. http://192.168.1.10:3000.

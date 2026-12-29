@@ -1,7 +1,7 @@
 /**
- * Persona's National Trust map: the places with a badge to collect, from a Google My Maps map
+ * Topos's National Trust map (Beech Cottage's topos.html): the places with a badge to collect, from a Google My Maps map
  * (its KML feed: the "network link" in the KML file it's shared as), kept in the data folder's
- * persona/national-trust/.
+ * topos/national-trust/.
  *
  *  - Synced each time the map's opened (sync()): the feed read here (a web page can't read it
  *    itself: Google doesn't let other sites' pages), and its places added. Only ever added to: a
@@ -10,7 +10,7 @@
  *  - The badges' photos downloaded (all of them, a few at a time, after each sync; ones not got
  *    yet tried again next time), kept in photos/, and served from here: the page never fetches
  *    from Google.
- *  - Links between a place and the places in Persona's location history (where he's been) are
+ *  - Links between a place and the places in Topos's location history (where he's been) are
  *    kept here too (links.json): a place's links, and the suggestions turned down; and the visits
  *    planned there (from the family calendar's events, added on the page).
  *
@@ -96,7 +96,7 @@ export const photoUrl = (u) => (u ? u.replace(/([?&]fife=)s\d+/, '$1s1000') : u)
 /* ---------- Kept in the data folder ---------- */
 
 export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, now = () => new Date() }) {
-  const dir = path.join(dataDir, 'persona', 'national-trust');
+  const dir = path.join(dataDir, 'topos', 'national-trust');
   const photoDir = path.join(dir, 'photos');
   const placesFile = path.join(dir, 'places.json');
   const linksFile = path.join(dir, 'links.json');
@@ -230,15 +230,15 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     const type = { png: 'image/png', webp: 'image/webp', gif: 'image/gif' }[f.split('.').pop()] || 'image/jpeg';
     return { type, body: await fs.readFile(path.join(photoDir, f)) };
   }
-  // A link: the place in Persona (its key, as persona-location.js makes it, and its name, town and
+  // A link: the place in the location history (its key, as topos-location.js makes it, and its name, town and
   // where it is, to find it again if its key changes with a fix).
   const cleanRef = (r) => ({ key: String(r?.key || ''), name: String(r?.name || ''), town: r?.town ? String(r.town) : null, lat: Number(r?.lat) || null, lon: Number(r?.lon) || null });
   async function link(id, ref) {
     await load();
     placeOf(id);
     const r = cleanRef(ref);
-    if (!r.key) throw err('Which place in Persona?');
-    // (a place in Persona goes with one National Trust place: moved, if it was another's)
+    if (!r.key) throw err('Which place in the location history?');
+    // (a place in the history goes with one National Trust place: moved, if it was another's)
     for (const k of Object.keys(links.links)) links.links[k] = links.links[k].filter((x) => x.key !== r.key);
     links.links[id] = [...(links.links[id] || []), { ...r, at: now().toISOString() }];
     for (const k of Object.keys(links.links)) if (!links.links[k].length) delete links.links[k];

@@ -13,6 +13,7 @@ import { demo, demoLinks } from './demo.js';
 import { buildOverview } from './overview.js';
 import { createStore } from './store.js';
 import { importOld, lastImport } from './import.js';
+import { movePersonaToTopos } from './move-topos.js';
 
 const config = loadConfig();
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'warn' } });
@@ -38,10 +39,12 @@ let imported = await lastImport(config.dataDir);
 if (!imported && !config.demo) {
   try { imported = await importOld(HA_CONFIG_DIR, config.dataDir); console.log(`Copied ${imported.copied.length} file(s) into ${config.dataDir}`); } catch (e) { console.log(`Couldn’t copy the old data in: ${e.message}`); }
 }
+// (Persona's location history and National Trust map, now Topos's: moved to topos/, once)
+try { const m = await movePersonaToTopos(config.dataDir); if (m.moved.length) console.log(`Moved ${m.moved.join(', ')}`); if (m.left.length) console.log(`Left ${m.left.join(', ')}: already in topos/`); } catch (e) { console.log(`Couldn’t move persona/ to topos/: ${e.message}`); }
 const photos = config.demo ? createDemoPhotos(config.photoFrame.aspect) : createPhotos(`${config.dataDir}/photos`);
 // The BeechHut Inbox (off in demo mode: the dashboard's own demo has one)
 const inbox = config.demo ? null : createInbox({ ...config.inbox, dataDir: config.dataDir });
-// Persona's National Trust map (in demo mode, the map as it was, with nothing fetched)
+// Topos's National Trust map (in demo mode, the map as it was, with nothing fetched)
 const nationalTrust = createNationalTrust({ dataDir: config.dataDir, ...(config.nationalTrust?.feed ? { feed: config.nationalTrust.feed } : {}),
   ...(config.demo ? { fetchImpl: async () => { throw new Error('not fetched in demo mode'); } } : {}) });
 function demoLinkStore() {
@@ -116,7 +119,7 @@ app.get('/api/overview', async () => buildOverview({ c, config }));
 // Photos (the photo frame's, and the National Trust map's badges and stamps) arrive as JPEG bodies.
 app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 app.addContentTypeParser('image/png', { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 }, (_req, body, done) => done(null, body));
-// Persona's National Trust map: synced with its feed as it's opened (?sync), its badges' photos,
+// Topos's National Trust map: synced with its feed as it's opened (?sync), its badges' photos,
 // taking places off the map, and its links with the places in the location history.
 app.get('/api/national-trust', async (req) => {
   const synced = 'sync' in (req.query || {}) ? await nationalTrust.sync() : null;

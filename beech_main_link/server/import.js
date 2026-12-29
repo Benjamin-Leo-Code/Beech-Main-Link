@@ -13,8 +13,8 @@ export const SOURCES = [
   ['www/beech-cottage-data/photos/', 'photos/'],
   ['www/worksite-data/clockings/clockings.csv', 'worksite/clockings.csv'],
   ['www/worksite-data/settings/settings.log', 'worksite/settings.log'],
-  ['beech-cottage-private/persona/location/visits.yaml', 'persona/location/visits.yaml'],
-  ['beech-cottage-private/persona/location/edits.yaml', 'persona/location/edits.yaml'],
+  ['beech-cottage-private/persona/location/visits.yaml', 'topos/location/visits.yaml'],
+  ['beech-cottage-private/persona/location/edits.yaml', 'topos/location/edits.yaml'],
 ];
 const exists = (p) => fs.access(p).then(() => true, () => false);
 

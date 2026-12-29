@@ -3,7 +3,7 @@
 The add-on behind Beech Cottage's dashboard and Worksite. It does two jobs:
 
 - **The BeechHut pages' work.** BeechHut is the house's admin console, part of Beech Cottage's dashboard (tap the hut on the main screen's wall). The add-on reads Unraid, UniFi and Home Assistant for it, does what its buttons ask (restart containers, reboot VMs, restart UniFi devices), keeps the photo frame's photos, and fills BeechHut's **Inbox** (documents on their way to Paperless-ngx, below).
-- **The private data folder.** Beech Cottage's and Worksite's own records (settings, work clockings, Persona's location history, the photo frame's photos, the All Done picture) are kept in one folder that only Home Assistant administrators can reach, and the sites read and write them through this add-on.
+- **The private data folder.** Beech Cottage's and Worksite's own records (settings, work clockings, Topos's location history, the photo frame's photos, the All Done picture) are kept in one folder that only Home Assistant administrators can reach, and the sites read and write them through this add-on.
 
 It has no pages for everyday use: its own page (the Info tab's **Open web UI**) just shows where the data folder is and what was copied into it. Leave **Show in sidebar** off.
 
@@ -18,7 +18,8 @@ Home Assistant itself works automatically: no token is needed. Unraid and UniFi 
 | `beech/settings.log` | The dashboard's settings | Beech Cottage |
 | `beech/all-done.png` | The All Done frame's picture | Beech Cottage |
 | `photos/` | The photo frame's photos | Beech Cottage (and the Photos page) |
-| `persona/location/visits.yaml`, `edits.yaml` | Persona's location history and its fixes | Beech Cottage |
+| `topos/location/visits.yaml`, `edits.yaml` | Topos's location history and its fixes (in `persona/location/` before 1.9.0: moved on its first start) | Beech Cottage |
+| `topos/national-trust/` | Topos's National Trust map: its places, badge and stamp photos, and links | Beech Cottage |
 | `worksite/clockings.csv`, `worksite/settings.log` | The work clockings and Worksite's settings | Worksite |
 
 **On its first start** the add-on copies the data in from where it used to be (`/config/www/beech-cottage-data/`, `/config/www/worksite-data/` and `/config/beech-cottage-private/`), leaving the originals where they are. Its own page lists what it copied, what was already there and what it didn't find. Once you've checked the sites, **delete the old copies**, especially the ones in `www`: they can be read by anyone who can reach Home Assistant. **Copy again** on that page copies anything still missing (for example a file you've only just put back), never replacing what's there.
@@ -121,11 +122,11 @@ An email's attachments are listed under it, each uploaded (or removed from the l
 
 Pictures an email loads from the internet are left out of its preview (so senders' tracking can't tell it was opened). When the PDF's made, the add-on fetches them itself and puts them in, so Gotenberg doesn't need to reach the internet; it only fetches pictures on the internet, never addresses on your home network. The PDFs made wait in the data folder's `inbox/made/` until their document's gone; `inbox/state.json` remembers what's been uploaded.
 
-### Persona's National Trust map
+### Topos's National Trust map
 
-Persona's **National Trust** tab shows the places with a badge to collect, from the *National Trust Badges* Google My Maps map. Each time the tab's opened, the add-on reads that map's feed (the KML *network link*) and adds any new places. It's only ever added to: a place gone from Google's map is kept and marked as gone, and the tab shows it greyed out until it's removed there. After each sync the add-on downloads every badge photo it doesn't have yet, four at a time, and serves them to the page, so the page never fetches anything from Google.
+Topos's **National Trust** tab (Beech Cottage's topos.html) shows the places with a badge to collect, from the *National Trust Badges* Google My Maps map. Each time the tab's opened, the add-on reads that map's feed (the KML *network link*) and adds any new places. It's only ever added to: a place gone from Google's map is kept and marked as gone, and the tab shows it greyed out until it's removed there. After each sync the add-on downloads every badge photo it doesn't have yet, four at a time, and serves them to the page, so the page never fetches anything from Google.
 
-Kept in the data folder's `persona/national-trust/`: `places.json` (the places, with when each was added or went), `photos/` (the badge photos: the map's, or one uploaded where it has none), `stamps/` (the stamp photos uploaded, a folder for each place) and `links.json` (which places in Persona's location history go with which places on the map, the visits planned there from the family calendar, and the suggestions turned down). Places added on the page (not on Google's map) are kept with the rest, and never marked gone. Until the first sync, the places are the map's as they were in December 2026.
+Kept in the data folder's `topos/national-trust/` (in `persona/national-trust/` before 1.9.0: moved on its first start): `places.json` (the places, with when each was added or went), `photos/` (the badge photos: the map's, or one uploaded where it has none), `stamps/` (the stamp photos uploaded, a folder for each place) and `links.json` (which places in Topos's location history go with which places on the map, the visits planned there from the family calendar, and the suggestions turned down). Places added on the page (not on Google's map) are kept with the rest, and never marked gone. Until the first sync, the places are the map's as they were in December 2026.
 
 | Option | What it's for |
 |---|---|

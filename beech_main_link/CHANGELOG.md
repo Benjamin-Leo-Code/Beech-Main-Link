@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.9.0
+- **Persona's location history and National Trust map are Topos's now** (Beech Cottage's new topos.html; Persona's kept for something else). Their folders move from `persona/` to `topos/` in the data folder, once, on the first start: `persona/location/` to `topos/location/` and `persona/national-trust/` to `topos/national-trust/`. Nothing's moved over anything already in `topos/`, and `persona/` goes if that leaves it empty. **Update Beech Cottage to 2026.12.29.4 at the same time**: before then, its Persona looks for the history in `persona/`.
+
 ## 1.8.2
 - **A badge photo uploaded as a PNG is kept as one**, so a cut-out badge stays see-through on Persona's National Trust map. Needs Beech Cottage 2026.12.29.3 or later.
 
