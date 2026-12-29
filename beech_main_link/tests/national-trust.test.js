@@ -139,6 +139,10 @@ test('custom places: kept through syncs, changed, deleted; a badge where the map
     assert.equal((await nt.list()).places.find((p) => p.id === id).hasPhoto, true);
     await assert.rejects(nt.setBadge('stourhead', JPEG), /map’s badge/);
     await assert.rejects(nt.setBadge(id, Buffer.from('not a jpeg')), /JPEG/);
+    // (a PNG badge kept as a PNG)
+    const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
+    await nt.setBadge(id, PNG);
+    assert.equal((await nt.photo(id)).type, 'image/png');
     await assert.rejects(nt.removeBadge('stourhead'), /Only a badge photo uploaded here/);
     await nt.removeBadge(id);
     assert.equal((await nt.list()).places.find((p) => p.id === id).hasPhoto, false);

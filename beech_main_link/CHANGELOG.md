@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.2
+- **A badge photo uploaded as a PNG is kept as one**, so a cut-out badge stays see-through on Persona's National Trust map. Needs Beech Cottage 2026.12.29.3 or later.
+
 ## 1.8.1
 - **No badge** on Persona's National Trust map: a visited place can be marked as having no badge got (out of stock, say), kept with the place. Needs Beech Cottage 2026.12.29.2 or later.
 

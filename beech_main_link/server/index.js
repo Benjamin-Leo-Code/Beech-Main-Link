@@ -115,6 +115,7 @@ app.get('/api/overview', async () => buildOverview({ c, config }));
 
 // Photos (the photo frame's, and the National Trust map's badges and stamps) arrive as JPEG bodies.
 app.addContentTypeParser('image/jpeg', { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+app.addContentTypeParser('image/png', { parseAs: 'buffer', bodyLimit: 25 * 1024 * 1024 }, (_req, body, done) => done(null, body));
 // Persona's National Trust map: synced with its feed as it's opened (?sync), its badges' photos,
 // taking places off the map, and its links with the places in the location history.
 app.get('/api/national-trust', async (req) => {

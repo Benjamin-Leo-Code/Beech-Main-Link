@@ -329,16 +329,18 @@ export function createNationalTrust({ dataDir, feed = FEED, fetchImpl = fetch, n
     return { ok: true };
   }
   const isJpeg = (b) => Buffer.isBuffer(b) && b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
+  const isPng = (b) => Buffer.isBuffer(b) && b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   // Its badge, uploaded (one: in place of any it had), where the map has none of its own.
   async function setBadge(id, body) {
     await load();
     const p = placeOf(id);
     if (p.photo && !p.ownBadge) throw err('It has the map’s badge photo', 409);
-    if (!isJpeg(body)) throw err('Send the photo as a JPEG', 415);
+    // (a PNG kept as one, so a badge cut out keeps its see-through background)
+    if (!isJpeg(body) && !isPng(body)) throw err('Send the photo as a JPEG or PNG', 415);
     await fs.mkdir(photoDir, { recursive: true });
     const f = await photoFile(id);
     if (f) await fs.rm(path.join(photoDir, f), { force: true });
-    await fs.writeFile(path.join(photoDir, `${id}.jpg`), body);
+    await fs.writeFile(path.join(photoDir, `${id}.${isPng(body) ? 'png' : 'jpg'}`), body);
     state.places[id] = { ...p, ownBadge: true, badgeAt: now().toISOString() };
     await save();
     return { ok: true };
